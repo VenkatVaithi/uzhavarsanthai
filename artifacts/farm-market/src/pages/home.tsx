@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 
 export default function Home() {
   const { data: stats, isLoading: statsLoading } = useGetMarketStats();
-  const { data: featuredProducts, isLoading: productsLoading } = useGetFeaturedProducts();
+  const { data: featuredProducts, isLoading: productsLoading, isError: productsError, refetch: retryProducts } = useGetFeaturedProducts();
 
   return (
     <div className="w-full flex flex-col items-center">
@@ -120,6 +120,11 @@ export default function Home() {
                   </div>
                 </div>
               ))}
+            </div>
+          ) : productsError ? (
+            <div role="alert" className="rounded-xl border border-border p-6 text-center">
+              <p className="mb-4">We couldn't load current Shopify products. Please try again.</p>
+              <Button variant="outline" onClick={() => retryProducts()}>Retry products</Button>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

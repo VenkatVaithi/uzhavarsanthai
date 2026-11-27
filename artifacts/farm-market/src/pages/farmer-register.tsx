@@ -1,6 +1,8 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
-import { useCreateFarmer } from "@workspace/api-client-react";
+import { getGetMyFarmerQueryKey, getListFarmersQueryKey, useCreateFarmer } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@clerk/react";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +15,8 @@ import { trackEvent } from "../lib/analytics";
 export default function FarmerRegister() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { isLoaded, isSignedIn } = useAuth();
   const [submitted, setSubmitted] = useState(false);
   const [farmerId, setFarmerId] = useState<number | null>(null);
 
@@ -52,14 +56,35 @@ export default function FarmerRegister() {
       { data: { name: form.name.trim(), location: form.location.trim(), bio: form.bio.trim() || undefined } },
       {
         onSuccess: (farmer) => {
+          void queryClient.invalidateQueries({ queryKey: getGetMyFarmerQueryKey() });
+          void queryClient.invalidateQueries({ queryKey: getListFarmersQueryKey() });
           trackEvent("farmer_registration_completed", { farmer_id: farmer.id });
           setFarmerId(farmer.id);
           setSubmitted(true);
         },
-        onError: () => {
-          toast({ title: "Something went wrong", description: "Please try again.", variant: "destructive" });
+        onError: (error) => {
+          const status = (error as { status?: number }).status;
+          toast({
+            title: status === 409 ? "Your account already has a farm" : "Couldn't register your farm",
+            description: status === 409 ? "Open the Farmer Portal to view your linked farm." : "Please try again.",
+            variant: "destructive",
+          });
         },
       }
+    );
+  }
+
+  if (!isLoaded) {
+    return <p role="status" className="container mx-auto px-4 py-16">Loading…</p>;
+  }
+
+  if (!isSignedIn) {
+    return (
+      <div className="container mx-auto px-4 py-20 max-w-lg text-center">
+        <h1 className="font-serif text-2xl font-bold mb-3">Log in to register your farm</h1>
+        <p className="text-muted-foreground mb-6">Your farm will be linked to your account.</p>
+        <Button onClick={() => navigate("/sign-in")}>Log in</Button>
+      </div>
     );
   }
 

@@ -5,13 +5,14 @@
  * Farm Market API
  * OpenAPI spec version: 0.1.0
  */
+import type { FulfillmentStatus } from './fulfillmentStatus';
 import type { OrderItem } from './orderItem';
 
 export interface Order {
   id: number;
   buyerName: string;
   buyerEmail: string;
-  status: string;
+  status: FulfillmentStatus;
   totalAmount: number;
   /** @nullable */
   notes?: string | null;

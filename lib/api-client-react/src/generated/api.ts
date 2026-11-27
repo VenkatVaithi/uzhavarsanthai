@@ -23,15 +23,20 @@ import type {
   Category,
   CategoryInput,
   CategorySummary,
+  CommerceConfig,
+  ErrorEnvelope,
   Farmer,
   FarmerInput,
   FarmerUpdate,
   HealthStatus,
-  ListOrdersParams,
+  HostedCheckout,
+  HostedCheckoutInput,
   ListProductsParams,
   MarketStats,
   Order,
   OrderInput,
+  OrderOwnershipRecovery,
+  OrderOwnershipRecoveryInput,
   OrderStatusUpdate,
   Product,
   ProductInput,
@@ -49,6 +54,155 @@ type AwaitedInput<T> = PromiseLike<T> | T;
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
+
+export const getGetCommerceConfigUrl = () => {
+
+
+
+
+  return `/api/commerce/config`
+}
+
+/**
+ * @summary Get the hosted checkout configuration
+ */
+export const getCommerceConfig = async ( options?: RequestInit): Promise<CommerceConfig> => {
+
+  return customFetch<CommerceConfig>(getGetCommerceConfigUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetCommerceConfigQueryKey = () => {
+    return [
+    `/api/commerce/config`
+    ] as const;
+    }
+
+
+export const getGetCommerceConfigQueryOptions = <TData = Awaited<ReturnType<typeof getCommerceConfig>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCommerceConfig>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetCommerceConfigQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getCommerceConfig>>> = ({ signal }) => getCommerceConfig({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getCommerceConfig>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetCommerceConfigQueryResult = NonNullable<Awaited<ReturnType<typeof getCommerceConfig>>>
+export type GetCommerceConfigQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get the hosted checkout configuration
+ */
+
+export function useGetCommerceConfig<TData = Awaited<ReturnType<typeof getCommerceConfig>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getCommerceConfig>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetCommerceConfigQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getCreateShopifyCheckoutUrl = () => {
+
+
+
+
+  return `/api/commerce/checkout`
+}
+
+/**
+ * Does not create a paid order or collect payment. Prices and stock are read from Shopify. Quantities are whole selling units.
+ * @summary Create a Shopify cart and obtain its hosted checkout URL
+ */
+export const createShopifyCheckout = async (hostedCheckoutInput: HostedCheckoutInput, options?: RequestInit): Promise<HostedCheckout> => {
+
+  return customFetch<HostedCheckout>(getCreateShopifyCheckoutUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      hostedCheckoutInput,)
+  }
+);}
+
+
+
+
+export const getCreateShopifyCheckoutMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createShopifyCheckout>>, TError,{data: BodyType<HostedCheckoutInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createShopifyCheckout>>, TError,{data: BodyType<HostedCheckoutInput>}, TContext> => {
+
+const mutationKey = ['createShopifyCheckout'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createShopifyCheckout>>, {data: BodyType<HostedCheckoutInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createShopifyCheckout(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateShopifyCheckoutMutationResult = NonNullable<Awaited<ReturnType<typeof createShopifyCheckout>>>
+    export type CreateShopifyCheckoutMutationBody = BodyType<HostedCheckoutInput>
+    export type CreateShopifyCheckoutMutationError = ErrorType<void>
+
+    /**
+ * @summary Create a Shopify cart and obtain its hosted checkout URL
+ */
+export const useCreateShopifyCheckout = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createShopifyCheckout>>, TError,{data: BodyType<HostedCheckoutInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createShopifyCheckout>>,
+        TError,
+        {data: BodyType<HostedCheckoutInput>},
+        TContext
+      > => {
+      return useMutation(getCreateShopifyCheckoutMutationOptions(options));
+    }
 
 export const getHealthCheckUrl = () => {
 
@@ -213,6 +367,7 @@ export const getCreateFarmerUrl = () => {
 }
 
 /**
+ * Creates one farm for the authenticated local user. Ownership is assigned by the server.
  * @summary Create a farmer profile
  */
 export const createFarmer = async (farmerInput: FarmerInput, options?: RequestInit): Promise<Farmer> => {
@@ -230,7 +385,7 @@ export const createFarmer = async (farmerInput: FarmerInput, options?: RequestIn
 
 
 
-export const getCreateFarmerMutationOptions = <TError = ErrorType<unknown>,
+export const getCreateFarmerMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createFarmer>>, TError,{data: BodyType<FarmerInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createFarmer>>, TError,{data: BodyType<FarmerInput>}, TContext> => {
 
@@ -259,12 +414,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateFarmerMutationResult = NonNullable<Awaited<ReturnType<typeof createFarmer>>>
     export type CreateFarmerMutationBody = BodyType<FarmerInput>
-    export type CreateFarmerMutationError = ErrorType<unknown>
+    export type CreateFarmerMutationError = ErrorType<void>
 
     /**
  * @summary Create a farmer profile
  */
-export const useCreateFarmer = <TError = ErrorType<unknown>,
+export const useCreateFarmer = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createFarmer>>, TError,{data: BodyType<FarmerInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createFarmer>>,
@@ -274,6 +429,84 @@ export const useCreateFarmer = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getCreateFarmerMutationOptions(options));
     }
+
+export const getGetMyFarmerUrl = () => {
+
+
+
+
+  return `/api/farmers/me`
+}
+
+/**
+ * Resolves ownership using the Clerk-to-local-user bridge. Returns null when no farm is linked; never guesses legacy ownership.
+ * @summary Get the authenticated user's farm
+ */
+export const getMyFarmer = async ( options?: RequestInit): Promise<Farmer | null> => {
+
+  return customFetch<Farmer | null>(getGetMyFarmerUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetMyFarmerQueryKey = () => {
+    return [
+    `/api/farmers/me`
+    ] as const;
+    }
+
+
+export const getGetMyFarmerQueryOptions = <TData = Awaited<ReturnType<typeof getMyFarmer>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMyFarmer>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetMyFarmerQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getMyFarmer>>> = ({ signal }) => getMyFarmer({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getMyFarmer>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetMyFarmerQueryResult = NonNullable<Awaited<ReturnType<typeof getMyFarmer>>>
+export type GetMyFarmerQueryError = ErrorType<void>
+
+
+/**
+ * @summary Get the authenticated user's farm
+ */
+
+export function useGetMyFarmer<TData = Awaited<ReturnType<typeof getMyFarmer>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getMyFarmer>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetMyFarmerQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
 
 export const getGetFarmerUrl = (id: number,) => {
 
@@ -361,6 +594,7 @@ export const getUpdateFarmerUrl = (id: number,) => {
 }
 
 /**
+ * Requires the farm's linked local owner or a server-managed Clerk administrator grant. Ownership cannot be changed through this endpoint.
  * @summary Update a farmer profile
  */
 export const updateFarmer = async (id: number,
@@ -379,7 +613,7 @@ export const updateFarmer = async (id: number,
 
 
 
-export const getUpdateFarmerMutationOptions = <TError = ErrorType<unknown>,
+export const getUpdateFarmerMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateFarmer>>, TError,{id: number;data: BodyType<FarmerUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateFarmer>>, TError,{id: number;data: BodyType<FarmerUpdate>}, TContext> => {
 
@@ -408,12 +642,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdateFarmerMutationResult = NonNullable<Awaited<ReturnType<typeof updateFarmer>>>
     export type UpdateFarmerMutationBody = BodyType<FarmerUpdate>
-    export type UpdateFarmerMutationError = ErrorType<unknown>
+    export type UpdateFarmerMutationError = ErrorType<void>
 
     /**
  * @summary Update a farmer profile
  */
-export const useUpdateFarmer = <TError = ErrorType<unknown>,
+export const useUpdateFarmer = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateFarmer>>, TError,{id: number;data: BodyType<FarmerUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof updateFarmer>>,
@@ -433,6 +667,7 @@ export const getDeleteFarmerUrl = (id: number,) => {
 }
 
 /**
+ * Requires the farm's linked local owner or a server-managed Clerk administrator grant. Unclaimed farms can only be managed by administrators. Deletes the farm and its listings only when none of its listings have order history. Otherwise returns 409 without deleting anything; keep the farm and mark its listings out of stock using PATCH /products/{id} with inStock false.
  * @summary Delete a farmer profile
  */
 export const deleteFarmer = async (id: number, options?: RequestInit): Promise<void> => {
@@ -449,7 +684,7 @@ export const deleteFarmer = async (id: number, options?: RequestInit): Promise<v
 
 
 
-export const getDeleteFarmerMutationOptions = <TError = ErrorType<unknown>,
+export const getDeleteFarmerMutationOptions = <TError = ErrorType<void | ErrorEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteFarmer>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deleteFarmer>>, TError,{id: number}, TContext> => {
 
@@ -478,12 +713,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type DeleteFarmerMutationResult = NonNullable<Awaited<ReturnType<typeof deleteFarmer>>>
 
-    export type DeleteFarmerMutationError = ErrorType<unknown>
+    export type DeleteFarmerMutationError = ErrorType<void | ErrorEnvelope>
 
     /**
  * @summary Delete a farmer profile
  */
-export const useDeleteFarmer = <TError = ErrorType<unknown>,
+export const useDeleteFarmer = <TError = ErrorType<void | ErrorEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteFarmer>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof deleteFarmer>>,
@@ -587,6 +822,7 @@ export const getCreateProductUrl = () => {
 }
 
 /**
+ * Requires the target farm's linked local owner or a server-managed Clerk administrator grant. Order-management farmerId grants alone do not establish ownership.
  * @summary Create a product listing
  */
 export const createProduct = async (productInput: ProductInput, options?: RequestInit): Promise<Product> => {
@@ -604,7 +840,7 @@ export const createProduct = async (productInput: ProductInput, options?: Reques
 
 
 
-export const getCreateProductMutationOptions = <TError = ErrorType<unknown>,
+export const getCreateProductMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProduct>>, TError,{data: BodyType<ProductInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createProduct>>, TError,{data: BodyType<ProductInput>}, TContext> => {
 
@@ -633,12 +869,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateProductMutationResult = NonNullable<Awaited<ReturnType<typeof createProduct>>>
     export type CreateProductMutationBody = BodyType<ProductInput>
-    export type CreateProductMutationError = ErrorType<unknown>
+    export type CreateProductMutationError = ErrorType<void>
 
     /**
  * @summary Create a product listing
  */
-export const useCreateProduct = <TError = ErrorType<unknown>,
+export const useCreateProduct = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProduct>>, TError,{data: BodyType<ProductInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createProduct>>,
@@ -812,6 +1048,7 @@ export const getUpdateProductUrl = (id: number,) => {
 }
 
 /**
+ * Requires the product's current farm owner or a server-managed Clerk administrator grant. The product cannot be moved to another farm through this endpoint.
  * @summary Update a product listing
  */
 export const updateProduct = async (id: number,
@@ -830,7 +1067,7 @@ export const updateProduct = async (id: number,
 
 
 
-export const getUpdateProductMutationOptions = <TError = ErrorType<unknown>,
+export const getUpdateProductMutationOptions = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateProduct>>, TError,{id: number;data: BodyType<ProductUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof updateProduct>>, TError,{id: number;data: BodyType<ProductUpdate>}, TContext> => {
 
@@ -859,12 +1096,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type UpdateProductMutationResult = NonNullable<Awaited<ReturnType<typeof updateProduct>>>
     export type UpdateProductMutationBody = BodyType<ProductUpdate>
-    export type UpdateProductMutationError = ErrorType<unknown>
+    export type UpdateProductMutationError = ErrorType<void>
 
     /**
  * @summary Update a product listing
  */
-export const useUpdateProduct = <TError = ErrorType<unknown>,
+export const useUpdateProduct = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateProduct>>, TError,{id: number;data: BodyType<ProductUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof updateProduct>>,
@@ -884,6 +1121,7 @@ export const getDeleteProductUrl = (id: number,) => {
 }
 
 /**
+ * Requires the product's current farm owner or a server-managed Clerk administrator grant. Listings with order history cannot be deleted, preserving order item details and farm attribution. Returns 409 without changing the listing; mark it out of stock using PATCH /products/{id} with inStock false instead. Listings without orders are permanently deleted.
  * @summary Delete a product listing
  */
 export const deleteProduct = async (id: number, options?: RequestInit): Promise<void> => {
@@ -900,7 +1138,7 @@ export const deleteProduct = async (id: number, options?: RequestInit): Promise<
 
 
 
-export const getDeleteProductMutationOptions = <TError = ErrorType<unknown>,
+export const getDeleteProductMutationOptions = <TError = ErrorType<void | ErrorEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProduct>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof deleteProduct>>, TError,{id: number}, TContext> => {
 
@@ -929,12 +1167,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type DeleteProductMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProduct>>>
 
-    export type DeleteProductMutationError = ErrorType<unknown>
+    export type DeleteProductMutationError = ErrorType<void | ErrorEnvelope>
 
     /**
  * @summary Delete a product listing
  */
-export const useDeleteProduct = <TError = ErrorType<unknown>,
+export const useDeleteProduct = <TError = ErrorType<void | ErrorEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProduct>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof deleteProduct>>,
@@ -1170,27 +1408,21 @@ export function useGetCategorySummary<TData = Awaited<ReturnType<typeof getCateg
 
 
 
-export const getListOrdersUrl = (params?: ListOrdersParams,) => {
-  const normalizedParams = new URLSearchParams();
+export const getListOrdersUrl = () => {
 
-  Object.entries(params || {}).forEach(([key, value]) => {
 
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : value.toString())
-    }
-  });
 
-  const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/orders?${stringifiedParams}` : `/api/orders`
+  return `/api/orders`
 }
 
 /**
- * @summary List all orders
+ * Only account-owned orders are returned. Contact email never establishes ownership.
+ * @summary List the authenticated shopper's orders
  */
-export const listOrders = async (params?: ListOrdersParams, options?: RequestInit): Promise<Order[]> => {
+export const listOrders = async ( options?: RequestInit): Promise<Order[]> => {
 
-  return customFetch<Order[]>(getListOrdersUrl(params),
+  return customFetch<Order[]>(getListOrdersUrl(),
   {
     ...options,
     method: 'GET'
@@ -1203,23 +1435,23 @@ export const listOrders = async (params?: ListOrdersParams, options?: RequestIni
 
 
 
-export const getListOrdersQueryKey = (params?: ListOrdersParams,) => {
+export const getListOrdersQueryKey = () => {
     return [
-    `/api/orders`, ...(params ? [params] : [])
+    `/api/orders`
     ] as const;
     }
 
 
-export const getListOrdersQueryOptions = <TData = Awaited<ReturnType<typeof listOrders>>, TError = ErrorType<unknown>>(params?: ListOrdersParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListOrdersQueryOptions = <TData = Awaited<ReturnType<typeof listOrders>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListOrdersQueryKey(params);
+  const queryKey =  queryOptions?.queryKey ?? getListOrdersQueryKey();
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrders>>> = ({ signal }) => listOrders(params, { signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOrders>>> = ({ signal }) => listOrders({ signal, ...requestOptions });
 
 
 
@@ -1233,15 +1465,15 @@ export type ListOrdersQueryError = ErrorType<unknown>
 
 
 /**
- * @summary List all orders
+ * @summary List the authenticated shopper's orders
  */
 
 export function useListOrders<TData = Awaited<ReturnType<typeof listOrders>>, TError = ErrorType<unknown>>(
- params?: ListOrdersParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOrders>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getListOrdersQueryOptions(params,options)
+  const queryOptions = getListOrdersQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -1263,11 +1495,13 @@ export const getCreateOrderUrl = () => {
 }
 
 /**
- * @summary Place an order
+ * Local order creation is disabled. Use POST /commerce/checkout for Shopify hosted checkout. Historical orders remain readable.
+ * @deprecated
+ * @summary Retired local checkout
  */
-export const createOrder = async (orderInput: OrderInput, options?: RequestInit): Promise<Order> => {
+export const createOrder = async (orderInput: OrderInput, options?: RequestInit): Promise<unknown> => {
 
-  return customFetch<Order>(getCreateOrderUrl(),
+  return customFetch<unknown>(getCreateOrderUrl(),
   {
     ...options,
     method: 'POST',
@@ -1280,7 +1514,7 @@ export const createOrder = async (orderInput: OrderInput, options?: RequestInit)
 
 
 
-export const getCreateOrderMutationOptions = <TError = ErrorType<unknown>,
+export const getCreateOrderMutationOptions = <TError = ErrorType<ErrorEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOrder>>, TError,{data: BodyType<OrderInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createOrder>>, TError,{data: BodyType<OrderInput>}, TContext> => {
 
@@ -1309,12 +1543,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateOrderMutationResult = NonNullable<Awaited<ReturnType<typeof createOrder>>>
     export type CreateOrderMutationBody = BodyType<OrderInput>
-    export type CreateOrderMutationError = ErrorType<unknown>
+    export type CreateOrderMutationError = ErrorType<ErrorEnvelope>
 
     /**
- * @summary Place an order
+ * @deprecated
+ * @summary Retired local checkout
  */
-export const useCreateOrder = <TError = ErrorType<unknown>,
+export const useCreateOrder = <TError = ErrorType<ErrorEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOrder>>, TError,{data: BodyType<OrderInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createOrder>>,
@@ -1323,6 +1558,87 @@ export const useCreateOrder = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getCreateOrderMutationOptions(options));
+    }
+
+export const getRecoverOrderOwnershipUrl = (id: number,) => {
+
+
+
+
+  return `/api/orders/${id}/ownership`
+}
+
+/**
+ * Administrator only, using freshly fetched server-managed Clerk metadata.
+The operator must verify proof of purchase independently of contact email
+and verify control of the destination local account before submitting.
+Accepts one order and an existing local account ID, never an email or batch.
+Records immutable recovery evidence and operator identities atomically with
+assignment. Claimed or previously recovered orders return 409, even for
+the same buyer. Evidence references must identify restricted support records,
+not contain receipt secrets, payment details, or personal information.
+
+ * @summary Recover one unclaimed order after independent operator verification
+ */
+export const recoverOrderOwnership = async (id: number,
+    orderOwnershipRecoveryInput: OrderOwnershipRecoveryInput, options?: RequestInit): Promise<OrderOwnershipRecovery> => {
+
+  return customFetch<OrderOwnershipRecovery>(getRecoverOrderOwnershipUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(
+      orderOwnershipRecoveryInput,)
+  }
+);}
+
+
+
+
+export const getRecoverOrderOwnershipMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recoverOrderOwnership>>, TError,{id: number;data: BodyType<OrderOwnershipRecoveryInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recoverOrderOwnership>>, TError,{id: number;data: BodyType<OrderOwnershipRecoveryInput>}, TContext> => {
+
+const mutationKey = ['recoverOrderOwnership'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recoverOrderOwnership>>, {id: number;data: BodyType<OrderOwnershipRecoveryInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  recoverOrderOwnership(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecoverOrderOwnershipMutationResult = NonNullable<Awaited<ReturnType<typeof recoverOrderOwnership>>>
+    export type RecoverOrderOwnershipMutationBody = BodyType<OrderOwnershipRecoveryInput>
+    export type RecoverOrderOwnershipMutationError = ErrorType<void>
+
+    /**
+ * @summary Recover one unclaimed order after independent operator verification
+ */
+export const useRecoverOrderOwnership = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recoverOrderOwnership>>, TError,{id: number;data: BodyType<OrderOwnershipRecoveryInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recoverOrderOwnership>>,
+        TError,
+        {id: number;data: BodyType<OrderOwnershipRecoveryInput>},
+        TContext
+      > => {
+      return useMutation(getRecoverOrderOwnershipMutationOptions(options));
     }
 
 export const getGetOrderUrl = (id: number,) => {
@@ -1417,6 +1733,13 @@ Farmers (role=farmer with a positive integer farmerId) may update only
 non-empty orders whose products all belong to that farm. Mixed-farm
 orders require an administrator. Buyers and accounts without a valid
 grant are forbidden. Request-supplied roles and farm IDs are ignored.
+Fulfillment progresses pending -> confirmed -> shipped -> delivered.
+Pending and confirmed orders may instead become cancelled. Delivered
+and cancelled are terminal. Repeating the current status succeeds
+without writing; skipping steps, reversing, or leaving a terminal state
+returns 409. Updates use the stored status as a concurrency guard;
+a concurrent status change returns 409 and must be reloaded before retrying.
+Unrecognized stored legacy statuses cannot be changed by this endpoint.
 
  * @summary Update order status
  */

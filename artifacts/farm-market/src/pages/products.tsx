@@ -15,7 +15,7 @@ export default function Products() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const searchTimeout = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const { data: products, isLoading } = useListProducts({ categoryId: categoryId ?? undefined, farmerId: farmerId ?? undefined, search: debouncedSearch || undefined });
+  const { data: products, isLoading, isError, refetch } = useListProducts({ categoryId: categoryId ?? undefined, farmerId: farmerId ?? undefined, search: debouncedSearch || undefined });
   const { data: categories } = useListCategories();
   const { data: farmers } = useListFarmers();
   const { addItem } = useCart();
@@ -98,6 +98,11 @@ export default function Products() {
               </div>
             </div>
           ))}
+        </div>
+      ) : isError ? (
+        <div role="alert" className="text-center py-16 rounded-xl border border-border">
+          <p className="text-muted-foreground mb-4">We couldn&apos;t load current Shopify prices and availability.</p>
+          <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
         </div>
       ) : products?.length === 0 ? (
         <div className="text-center py-24">

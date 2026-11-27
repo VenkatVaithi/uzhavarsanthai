@@ -18,6 +18,43 @@ tags:
   - name: orders
     description: Order operations
 paths:
+  /commerce/config:
+    get:
+      operationId: getCommerceConfig
+      tags: [orders]
+      summary: Get the hosted checkout configuration
+      responses:
+        "200":
+          description: Shopify checkout configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommerceConfig"
+  /commerce/checkout:
+    post:
+      operationId: createShopifyCheckout
+      tags: [orders]
+      summary: Create a Shopify cart and obtain its hosted checkout URL
+      description: Does not create a paid order or collect payment. Prices and stock are read from Shopify. Quantities are whole selling units.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HostedCheckoutInput"
+      responses:
+        "200":
+          description: Hosted checkout is ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HostedCheckout"
+        "400":
+          description: Invalid checkout input
+        "409":
+          description: Cart contains unavailable products or stock changed
+        "503":
+          description: Shopify checkout is unavailable
   /healthz:
     get:
       operationId: healthCheck
@@ -49,6 +86,10 @@ paths:
       operationId: createFarmer
       tags: [farmers]
       summary: Create a farmer profile
+      description: Creates one farm for the authenticated local user. Ownership is assigned by the server.
+      security:
+        - ClerkSession: []
+        - ClerkBearer: []
       requestBody:
         required: true
         content:
@@ -62,6 +103,35 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Farmer"
+        "401":
+          description: Authentication required
+        "403":
+          description: Local account unavailable
+        "409":
+          description: This account already has a farm
+
+  /farmers/me:
+    get:
+      operationId: getMyFarmer
+      tags: [farmers]
+      summary: Get the authenticated user's farm
+      description: Resolves ownership using the Clerk-to-local-user bridge. Returns null when no farm is linked; never guesses legacy ownership.
+      security:
+        - ClerkSession: []
+        - ClerkBearer: []
+      responses:
+        "200":
+          description: Linked farm, or null if none
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: "#/components/schemas/Farmer"
+                  - type: "null"
+        "401":
+          description: Authentication required
+        "403":
+          description: Local account unavailable
 
   /farmers/{id}:
     get:
@@ -87,6 +157,10 @@ paths:
       operationId: updateFarmer
       tags: [farmers]
       summary: Update a farmer profile
+      description: Requires the farm's linked local owner or a server-managed Clerk administrator grant. Ownership cannot be changed through this endpoint.
+      security:
+        - ClerkSession: []
+        - ClerkBearer: []
       parameters:
         - name: id
           in: path
@@ -106,10 +180,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Farmer"
+        "400":
+          description: Invalid ID or input
+        "401":
+          description: Authentication required
+        "403":
+          description: Local account unavailable or farm ownership required
+        "404":
+          description: Farmer not found
     delete:
       operationId: deleteFarmer
       tags: [farmers]
       summary: Delete a farmer profile
+      description: Requires the farm's linked local owner or a server-managed Clerk administrator grant. Unclaimed farms can only be managed by administrators. Deletes the farm and its listings only when none of its listings have order history. Otherwise returns 409 without deleting anything; keep the farm and mark its listings out of stock using PATCH /products/{id} with inStock false.
+      security:
+        - ClerkSession: []
+        - ClerkBearer: []
       parameters:
         - name: id
           in: path
@@ -119,6 +205,20 @@ paths:
       responses:
         "204":
           description: Deleted
+        "400":
+          description: Invalid ID
+        "401":
+          description: Authentication required
+        "403":
+          description: Local account unavailable or farm ownership required
+        "404":
+          description: Farmer not found
+        "409":
+          description: A listing has order history; keep the farm and mark its listings out of stock instead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /products:
     get:
@@ -151,6 +251,10 @@ paths:
       operationId: createProduct
       tags: [products]
       summary: Create a product listing
+      description: Requires the target farm's linked local owner or a server-managed Clerk administrator grant. Order-management farmerId grants alone do not establish ownership.
+      security:
+        - ClerkSession: []
+        - ClerkBearer: []
       requestBody:
         required: true
         content:
@@ -164,6 +268,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Product"
+        "400":
+          description: Invalid input
+        "401":
+          description: Authentication required
+        "403":
+          description: Local account unavailable or farm ownership required
+        "404":
+          description: Farmer not found
 
   /products/featured:
     get:
@@ -204,6 +316,10 @@ paths:
       operationId: updateProduct
       tags: [products]
       summary: Update a product listing
+      description: Requires the product's current farm owner or a server-managed Clerk administrator grant. The product cannot be moved to another farm through this endpoint.
+      security:
+        - ClerkSession: []
+        - ClerkBearer: []
       parameters:
         - name: id
           in: path
@@ -223,10 +339,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Product"
+        "400":
+          description: Invalid ID or input
+        "401":
+          description: Authentication required
+        "403":
+          description: Local account unavailable or farm ownership required
+        "404":
+          description: Product or farmer not found
     delete:
       operationId: deleteProduct
       tags: [products]
       summary: Delete a product listing
+      description: Requires the product's current farm owner or a server-managed Clerk administrator grant. Listings with order history cannot be deleted, preserving order item details and farm attribution. Returns 409 without changing the listing; mark it out of stock using PATCH /products/{id} with inStock false instead. Listings without orders are permanently deleted.
+      security:
+        - ClerkSession: []
+        - ClerkBearer: []
       parameters:
         - name: id
           in: path
@@ -236,6 +364,20 @@ paths:
       responses:
         "204":
           description: Deleted
+        "400":
+          description: Invalid ID
+        "401":
+          description: Authentication required
+        "403":
+          description: Local account unavailable or farm ownership required
+        "404":
+          description: Product or farmer not found
+        "409":
+          description: Listing has order history; mark it out of stock instead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /categories:
     get:
@@ -288,14 +430,11 @@ paths:
     get:
       operationId: listOrders
       tags: [orders]
-      summary: List all orders
-      parameters:
-        - name: buyerEmail
-          in: query
-          required: false
-          schema:
-            type: string
-          description: Filter orders by buyer email
+      summary: List the authenticated shopper's orders
+      description: Only account-owned orders are returned. Contact email never establishes ownership.
+      security:
+        - ClerkSession: []
+        - ClerkBearer: []
       responses:
         "200":
           description: List of orders
@@ -308,7 +447,9 @@ paths:
     post:
       operationId: createOrder
       tags: [orders]
-      summary: Place an order
+      deprecated: true
+      summary: Retired local checkout
+      description: Local order creation is disabled. Use POST /commerce/checkout for Shopify hosted checkout. Historical orders remain readable.
       requestBody:
         required: true
         content:
@@ -316,12 +457,61 @@ paths:
             schema:
               $ref: "#/components/schemas/OrderInput"
       responses:
-        "201":
-          description: Created
+        "410":
+          description: Local checkout has been replaced by Shopify hosted checkout
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Order"
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /orders/{id}/ownership:
+    post:
+      operationId: recoverOrderOwnership
+      tags: [orders]
+      summary: Recover one unclaimed order after independent operator verification
+      description: |
+        Administrator only, using freshly fetched server-managed Clerk metadata.
+        The operator must verify proof of purchase independently of contact email
+        and verify control of the destination local account before submitting.
+        Accepts one order and an existing local account ID, never an email or batch.
+        Records immutable recovery evidence and operator identities atomically with
+        assignment. Claimed or previously recovered orders return 409, even for
+        the same buyer. Evidence references must identify restricted support records,
+        not contain receipt secrets, payment details, or personal information.
+      security:
+        - ClerkSession: []
+        - ClerkBearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderOwnershipRecoveryInput"
+      responses:
+        "200":
+          description: Ownership assigned and evidence recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderOwnershipRecovery"
+        "400":
+          description: Invalid account ID or verification evidence
+        "401":
+          description: Authentication required
+        "403":
+          description: Administrator access required
+        "404":
+          description: Order or destination local account not found
+        "409":
+          description: Order already owned or previously recovered
 
   /orders/{id}:
     get:
@@ -354,6 +544,13 @@ paths:
         non-empty orders whose products all belong to that farm. Mixed-farm
         orders require an administrator. Buyers and accounts without a valid
         grant are forbidden. Request-supplied roles and farm IDs are ignored.
+        Fulfillment progresses pending -> confirmed -> shipped -> delivered.
+        Pending and confirmed orders may instead become cancelled. Delivered
+        and cancelled are terminal. Repeating the current status succeeds
+        without writing; skipping steps, reversing, or leaving a terminal state
+        returns 409. Updates use the stored status as a concurrency guard;
+        a concurrent status change returns 409 and must be reloaded before retrying.
+        Unrecognized stored legacy statuses cannot be changed by this endpoint.
       security:
         - ClerkSession: []
         - ClerkBearer: []
@@ -385,6 +582,8 @@ paths:
           description: Account unavailable, insufficient role, or order not exclusively assigned to the farmer
         "404":
           description: Order not found
+        "409":
+          description: Disallowed fulfillment transition, unsupported stored status, or concurrent status change; order is unchanged by this request
 
   /market/stats:
     get:
@@ -412,6 +611,60 @@ components:
       bearerFormat: JWT
       description: Clerk session token verified by the API
   schemas:
+    CommerceConfig:
+      type: object
+      required: [provider, currencyCode, businessCountry, catalogReady]
+      properties:
+        provider:
+          type: string
+          enum: [shopify]
+        currencyCode:
+          type: string
+          enum: [USD]
+        businessCountry:
+          type: string
+          enum: [IN]
+        catalogReady:
+          type: boolean
+    HostedCheckoutInput:
+      type: object
+      required: [items]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        notes:
+          type: string
+          maxLength: 1000
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/HostedCheckoutItem"
+    HostedCheckoutItem:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 999
+    HostedCheckout:
+      type: object
+      required: [checkoutUrl, currencyCode]
+      properties:
+        checkoutUrl:
+          type: string
+          format: uri
+        currencyCode:
+          type: string
+          enum: [USD]
     HealthStatus:
       type: object
       properties:
@@ -611,7 +864,7 @@ components:
         buyerEmail:
           type: string
         status:
-          type: string
+          $ref: "#/components/schemas/FulfillmentStatus"
         totalAmount:
           type: number
         notes:
@@ -649,12 +902,63 @@ components:
         quantity:
           type: number
 
+    FulfillmentStatus:
+      type: string
+      enum: [pending, confirmed, shipped, delivered, cancelled]
+      description: |
+        Pending may become confirmed or cancelled. Confirmed may become shipped
+        or cancelled. Shipped may become delivered. Delivered and cancelled are
+        terminal. Repeating the same status is an idempotent no-op.
+
+    OrderOwnershipRecoveryInput:
+      type: object
+      additionalProperties: false
+      required: [buyerUserId, verificationMethod, evidenceReference]
+      properties:
+        buyerUserId:
+          type: string
+          minLength: 1
+          maxLength: 255
+          pattern: '^\S+$'
+        verificationMethod:
+          type: string
+          enum: [receipt_verified, payment_record_verified]
+        evidenceReference:
+          type: string
+          minLength: 3
+          maxLength: 200
+          pattern: '^[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}$'
+          description: Restricted support case reference documenting purchase proof and destination account verification.
+
+    OrderOwnershipRecovery:
+      type: object
+      required: [id, orderId, buyerUserId, operatorUserId, operatorClerkId, verificationMethod, evidenceReference, createdAt]
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: integer
+        buyerUserId:
+          type: string
+        operatorUserId:
+          type: string
+        operatorClerkId:
+          type: string
+        verificationMethod:
+          type: string
+          enum: [receipt_verified, payment_record_verified]
+        evidenceReference:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
     OrderStatusUpdate:
       type: object
       required: [status]
       properties:
         status:
-          type: string
+          $ref: "#/components/schemas/FulfillmentStatus"
 
     MarketStats:
       type: object

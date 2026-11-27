@@ -1,14 +1,21 @@
 import { useLocation } from "wouter";
 import { useAuth, useUser } from "@clerk/react";
-import { useListFarmers } from "@workspace/api-client-react";
+import { getGetMyFarmerQueryKey, useGetMyFarmer } from "@workspace/api-client-react";
 import { Leaf, Plus, User, ArrowRight, ShoppingBag, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { motion } from "framer-motion";
 
 export default function FarmerPortal() {
   const { user } = useUser();
-  const { isLoaded, isSignedIn } = useAuth();
-  const { data: farmers } = useListFarmers();
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  const { data: myFarm, isPending, isError, refetch } = useGetMyFarmer({
+    query: {
+      queryKey: [...getGetMyFarmerQueryKey(), userId],
+      enabled: isLoaded && !!isSignedIn,
+      staleTime: 0,
+      retry: false,
+    },
+  });
   const [, navigate] = useLocation();
 
   if (!isLoaded) {
@@ -36,13 +43,6 @@ export default function FarmerPortal() {
       </div>
     );
   }
-
-  const myFarm = farmers?.find(
-    (f) =>
-      user &&
-      (f.name.toLowerCase().includes((user.firstName ?? "").toLowerCase()) ||
-        f.name.toLowerCase().includes((user.lastName ?? "").toLowerCase()))
-  );
 
   const displayName = user?.firstName
     ? `${user.firstName}${user.lastName ? " " + user.lastName : ""}`
@@ -73,7 +73,14 @@ export default function FarmerPortal() {
             <h2 className="font-serif font-bold text-foreground">Your Farm</h2>
           </div>
 
-          {myFarm ? (
+          {isPending ? (
+            <p role="status" className="text-sm text-muted-foreground mt-4">Loading your farm…</p>
+          ) : isError ? (
+            <div className="mt-4" role="alert">
+              <p className="text-sm text-muted-foreground mb-3">We couldn't load your farm. Please try again.</p>
+              <Button variant="outline" onClick={() => refetch()}>Try again</Button>
+            </div>
+          ) : myFarm ? (
             <div className="mt-4">
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -91,7 +98,7 @@ export default function FarmerPortal() {
           ) : (
             <div className="mt-4">
               <p className="text-sm text-muted-foreground mb-4">
-                You don't have a farm profile yet. Register your farm to start listing products.
+                No farm is linked to your account. If you already have a farm profile, contact the market team to link it. Otherwise, register your farm to start listing products.
               </p>
               <Button onClick={() => navigate("/farmers/register")} className="gap-2">
                 <Plus className="w-4 h-4" /> Register your farm
@@ -100,6 +107,11 @@ export default function FarmerPortal() {
           )}
         </div>
 
+        <div className="rounded-xl border border-border bg-card p-5 mb-8 text-sm text-muted-foreground">
+          <h2 className="font-serif text-lg font-semibold text-foreground mb-2">Shopify catalog and orders</h2>
+          Product prices, stock counts, payments, and new orders are managed by the market business in Shopify.
+          Imported products stay unavailable until the market enters their stock counts.
+        </div>
         {/* Quick actions */}
         <h2 className="font-serif font-bold text-foreground mb-3">Quick Actions</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

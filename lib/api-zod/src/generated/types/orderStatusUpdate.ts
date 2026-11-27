@@ -5,7 +5,8 @@
  * Farm Market API
  * OpenAPI spec version: 0.1.0
  */
+import type { FulfillmentStatus } from './fulfillmentStatus';
 
 export interface OrderStatusUpdate {
-  status: string;
+  status: FulfillmentStatus;
 }

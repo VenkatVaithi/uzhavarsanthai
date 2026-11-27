@@ -9,6 +9,48 @@ import * as zod from 'zod';
 
 
 /**
+ * @summary Get the hosted checkout configuration
+ */
+export const GetCommerceConfigResponse = zod.object({
+  "provider": zod.enum(['shopify']),
+  "currencyCode": zod.enum(['USD']),
+  "businessCountry": zod.enum(['IN']),
+  "catalogReady": zod.boolean()
+})
+
+
+/**
+ * Does not create a paid order or collect payment. Prices and stock are read from Shopify. Quantities are whole selling units.
+ * @summary Create a Shopify cart and obtain its hosted checkout URL
+ */
+export const createShopifyCheckoutBodyEmailMax = 320;
+
+export const createShopifyCheckoutBodyNotesMax = 1000;
+
+export const createShopifyCheckoutBodyItemsItemProductIdMax = 2147483647;
+
+export const createShopifyCheckoutBodyItemsItemQuantityMax = 999;
+
+export const createShopifyCheckoutBodyItemsMax = 100;
+
+
+
+export const CreateShopifyCheckoutBody = zod.object({
+  "email": zod.string().email().max(createShopifyCheckoutBodyEmailMax).optional(),
+  "notes": zod.string().max(createShopifyCheckoutBodyNotesMax).optional(),
+  "items": zod.array(zod.object({
+  "productId": zod.number().min(1).max(createShopifyCheckoutBodyItemsItemProductIdMax),
+  "quantity": zod.number().min(1).max(createShopifyCheckoutBodyItemsItemQuantityMax)
+})).min(1).max(createShopifyCheckoutBodyItemsMax)
+})
+
+export const CreateShopifyCheckoutResponse = zod.object({
+  "checkoutUrl": zod.string().url(),
+  "currencyCode": zod.enum(['USD'])
+})
+
+
+/**
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -31,6 +73,7 @@ export const ListFarmersResponse = zod.array(ListFarmersResponseItem)
 
 
 /**
+ * Creates one farm for the authenticated local user. Ownership is assigned by the server.
  * @summary Create a farmer profile
  */
 
@@ -43,6 +86,20 @@ export const CreateFarmerBody = zod.object({
   "location": zod.string().min(1),
   "imageUrl": zod.string().optional()
 })
+
+
+/**
+ * Resolves ownership using the Clerk-to-local-user bridge. Returns null when no farm is linked; never guesses legacy ownership.
+ * @summary Get the authenticated user's farm
+ */
+export const GetMyFarmerResponse = zod.union([zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "bio": zod.string().nullish(),
+  "location": zod.string(),
+  "imageUrl": zod.string().nullish(),
+  "createdAt": zod.string()
+}),zod.null()])
 
 
 /**
@@ -63,6 +120,7 @@ export const GetFarmerResponse = zod.object({
 
 
 /**
+ * Requires the farm's linked local owner or a server-managed Clerk administrator grant. Ownership cannot be changed through this endpoint.
  * @summary Update a farmer profile
  */
 export const UpdateFarmerParams = zod.object({
@@ -90,6 +148,7 @@ export const UpdateFarmerResponse = zod.object({
 
 
 /**
+ * Requires the farm's linked local owner or a server-managed Clerk administrator grant. Unclaimed farms can only be managed by administrators. Deletes the farm and its listings only when none of its listings have order history. Otherwise returns 409 without deleting anything; keep the farm and mark its listings out of stock using PATCH /products/{id} with inStock false.
  * @summary Delete a farmer profile
  */
 export const DeleteFarmerParams = zod.object({
@@ -126,6 +185,7 @@ export const ListProductsResponse = zod.array(ListProductsResponseItem)
 
 
 /**
+ * Requires the target farm's linked local owner or a server-managed Clerk administrator grant. Order-management farmerId grants alone do not establish ownership.
  * @summary Create a product listing
  */
 
@@ -193,6 +253,7 @@ export const GetProductResponse = zod.object({
 
 
 /**
+ * Requires the product's current farm owner or a server-managed Clerk administrator grant. The product cannot be moved to another farm through this endpoint.
  * @summary Update a product listing
  */
 export const UpdateProductParams = zod.object({
@@ -232,6 +293,7 @@ export const UpdateProductResponse = zod.object({
 
 
 /**
+ * Requires the product's current farm owner or a server-managed Clerk administrator grant. Listings with order history cannot be deleted, preserving order item details and farm attribution. Returns 409 without changing the listing; mark it out of stock using PATCH /products/{id} with inStock false instead. Listings without orders are permanently deleted.
  * @summary Delete a product listing
  */
 export const DeleteProductParams = zod.object({
@@ -279,17 +341,14 @@ export const GetCategorySummaryResponse = zod.array(GetCategorySummaryResponseIt
 
 
 /**
- * @summary List all orders
+ * Only account-owned orders are returned. Contact email never establishes ownership.
+ * @summary List the authenticated shopper's orders
  */
-export const ListOrdersQueryParams = zod.object({
-  "buyerEmail": zod.coerce.string().optional().describe('Filter orders by buyer email')
-})
-
 export const ListOrdersResponseItem = zod.object({
   "id": zod.number(),
   "buyerName": zod.string(),
   "buyerEmail": zod.string(),
-  "status": zod.string(),
+  "status": zod.enum(['pending', 'confirmed', 'shipped', 'delivered', 'cancelled']).describe('Pending may become confirmed or cancelled. Confirmed may become shipped\nor cancelled. Shipped may become delivered. Delivered and cancelled are\nterminal. Repeating the same status is an idempotent no-op.\n'),
   "totalAmount": zod.number(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string(),
@@ -305,7 +364,9 @@ export const ListOrdersResponse = zod.array(ListOrdersResponseItem)
 
 
 /**
- * @summary Place an order
+ * Local order creation is disabled. Use POST /commerce/checkout for Shopify hosted checkout. Historical orders remain readable.
+ * @deprecated
+ * @summary Retired local checkout
  */
 
 
@@ -323,6 +384,55 @@ export const CreateOrderBody = zod.object({
 
 
 /**
+ * Administrator only, using freshly fetched server-managed Clerk metadata.
+The operator must verify proof of purchase independently of contact email
+and verify control of the destination local account before submitting.
+Accepts one order and an existing local account ID, never an email or batch.
+Records immutable recovery evidence and operator identities atomically with
+assignment. Claimed or previously recovered orders return 409, even for
+the same buyer. Evidence references must identify restricted support records,
+not contain receipt secrets, payment details, or personal information.
+
+ * @summary Recover one unclaimed order after independent operator verification
+ */
+export const recoverOrderOwnershipPathIdMax = 2147483647;
+
+
+
+export const RecoverOrderOwnershipParams = zod.object({
+  "id": zod.coerce.number().min(1).max(recoverOrderOwnershipPathIdMax)
+})
+
+export const recoverOrderOwnershipBodyBuyerUserIdMax = 255;
+
+
+export const recoverOrderOwnershipBodyBuyerUserIdRegExp = new RegExp('^\\S+$');
+export const recoverOrderOwnershipBodyEvidenceReferenceMin = 3;
+export const recoverOrderOwnershipBodyEvidenceReferenceMax = 200;
+
+
+export const recoverOrderOwnershipBodyEvidenceReferenceRegExp = new RegExp('^[A-Za-z0-9][A-Za-z0-9._:\/-]{2,199}$');
+
+
+export const RecoverOrderOwnershipBody = zod.object({
+  "buyerUserId": zod.string().min(1).max(recoverOrderOwnershipBodyBuyerUserIdMax).regex(recoverOrderOwnershipBodyBuyerUserIdRegExp),
+  "verificationMethod": zod.enum(['receipt_verified', 'payment_record_verified']),
+  "evidenceReference": zod.string().min(recoverOrderOwnershipBodyEvidenceReferenceMin).max(recoverOrderOwnershipBodyEvidenceReferenceMax).regex(recoverOrderOwnershipBodyEvidenceReferenceRegExp).describe('Restricted support case reference documenting purchase proof and destination account verification.')
+})
+
+export const RecoverOrderOwnershipResponse = zod.object({
+  "id": zod.number(),
+  "orderId": zod.number(),
+  "buyerUserId": zod.string(),
+  "operatorUserId": zod.string(),
+  "operatorClerkId": zod.string(),
+  "verificationMethod": zod.enum(['receipt_verified', 'payment_record_verified']),
+  "evidenceReference": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Get an order by ID
  */
 export const GetOrderParams = zod.object({
@@ -333,7 +443,7 @@ export const GetOrderResponse = zod.object({
   "id": zod.number(),
   "buyerName": zod.string(),
   "buyerEmail": zod.string(),
-  "status": zod.string(),
+  "status": zod.enum(['pending', 'confirmed', 'shipped', 'delivered', 'cancelled']).describe('Pending may become confirmed or cancelled. Confirmed may become shipped\nor cancelled. Shipped may become delivered. Delivered and cancelled are\nterminal. Repeating the same status is an idempotent no-op.\n'),
   "totalAmount": zod.number(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string(),
@@ -354,6 +464,13 @@ Farmers (role=farmer with a positive integer farmerId) may update only
 non-empty orders whose products all belong to that farm. Mixed-farm
 orders require an administrator. Buyers and accounts without a valid
 grant are forbidden. Request-supplied roles and farm IDs are ignored.
+Fulfillment progresses pending -> confirmed -> shipped -> delivered.
+Pending and confirmed orders may instead become cancelled. Delivered
+and cancelled are terminal. Repeating the current status succeeds
+without writing; skipping steps, reversing, or leaving a terminal state
+returns 409. Updates use the stored status as a concurrency guard;
+a concurrent status change returns 409 and must be reloaded before retrying.
+Unrecognized stored legacy statuses cannot be changed by this endpoint.
 
  * @summary Update order status
  */
@@ -362,14 +479,14 @@ export const UpdateOrderStatusParams = zod.object({
 })
 
 export const UpdateOrderStatusBody = zod.object({
-  "status": zod.string()
+  "status": zod.enum(['pending', 'confirmed', 'shipped', 'delivered', 'cancelled']).describe('Pending may become confirmed or cancelled. Confirmed may become shipped\nor cancelled. Shipped may become delivered. Delivered and cancelled are\nterminal. Repeating the same status is an idempotent no-op.\n')
 })
 
 export const UpdateOrderStatusResponse = zod.object({
   "id": zod.number(),
   "buyerName": zod.string(),
   "buyerEmail": zod.string(),
-  "status": zod.string(),
+  "status": zod.enum(['pending', 'confirmed', 'shipped', 'delivered', 'cancelled']).describe('Pending may become confirmed or cancelled. Confirmed may become shipped\nor cancelled. Shipped may become delivered. Delivered and cancelled are\nterminal. Repeating the same status is an idempotent no-op.\n'),
   "totalAmount": zod.number(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string(),

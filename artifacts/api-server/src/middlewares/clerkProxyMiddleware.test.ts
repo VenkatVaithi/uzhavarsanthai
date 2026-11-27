@@ -1,5 +1,6 @@
-import { createServer, type Server } from "node:http";
+import { createServer, get, type IncomingHttpHeaders, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 import type { Express, RequestHandler } from "express";
 import request from "supertest";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,9 +35,10 @@ vi.mock("pino-http", () => ({
 
 interface Reply {
   status: number;
-  body: string;
+  body: string | Buffer;
   headers?: Record<string, string | string[]>;
   withLength?: boolean;
+  interrupt?: (res: ServerResponse) => void;
 }
 
 interface ForwardedRequest {
@@ -79,6 +81,10 @@ describe("Clerk abuse-protection proxy boundary", () => {
             ? { "content-length": String(Buffer.byteLength(reply.body)) }
             : {}),
         });
+        if (reply.interrupt) {
+          reply.interrupt(res);
+          return;
+        }
         res.end(reply.body);
       });
     });
@@ -108,6 +114,256 @@ describe("Clerk abuse-protection proxy boundary", () => {
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  describe("upstream response transport", () => {
+    let downstream: Server;
+    let url: string;
+
+    beforeAll(async () => {
+      downstream = createServer(app);
+      await new Promise<void>((resolve) => downstream.listen(0, "127.0.0.1", resolve));
+      url = `http://127.0.0.1:${(downstream.address() as AddressInfo).port}${CLERK_PROXY_PATH}/v1/client/sign_ins`;
+    });
+
+    afterEach(() => {
+      // Also clean up a broken implementation that left either side hanging.
+      downstream.closeAllConnections();
+      upstream.closeAllConnections();
+    });
+
+    afterAll(async () => {
+      await new Promise<void>((resolve, reject) =>
+        downstream.close((error) => error ? reject(error) : resolve()),
+      );
+    });
+
+    function readUntilClosed(onData?: () => void, method = "GET") {
+      return new Promise<{
+        status: number | undefined;
+        headers: IncomingHttpHeaders;
+        body: Buffer;
+        complete: boolean;
+        aborted: boolean;
+        errors: string[];
+      }>((resolve, reject) => {
+        // A real deadline, not just Vitest's timeout: destroy the request on
+        // failure so a missing proxy error handler cannot leak an open socket.
+        const deadline = setTimeout(() => {
+          reject(new Error("Proxy response did not close within 1500ms"));
+          client.destroy();
+        }, 1500);
+        // Node's HTTP client preserves wire bytes, unlike clients that
+        // transparently decompress gzip/deflate/Brotli responses.
+        const client = get(url, { agent: false, method }, (response) => {
+          const chunks: Buffer[] = [];
+          const errors: string[] = [];
+          response.on("data", (chunk: Buffer) => {
+            chunks.push(chunk);
+            onData?.();
+          });
+          // This is the expected client-side error for a truncated response.
+          // Do not intercept process errors: Vitest must still fail on any
+          // unhandled proxy-side exception or rejection.
+          response.on("error", (error: NodeJS.ErrnoException) => {
+            errors.push(error.code ?? error.message);
+          });
+          response.on("close", () => {
+            clearTimeout(deadline);
+            resolve({
+              status: response.statusCode,
+              headers: response.headers,
+              body: Buffer.concat(chunks),
+              complete: response.complete,
+              aborted: response.readableAborted,
+              errors,
+            });
+          });
+        });
+        client.on("error", (error) => {
+          clearTimeout(deadline);
+          reject(error);
+        });
+      });
+    }
+
+    const encodings = [
+      { encoding: "gzip", compress: gzipSync },
+      { encoding: "deflate", compress: deflateSync },
+      { encoding: "br", compress: brotliCompressSync },
+    ];
+
+    describe.each(encodings)("$encoding responses", ({ encoding, compress }) => {
+      it.each([false, true])(
+        "preserves compressed wire bytes and edge-compatible headers (length-known: %s)",
+        async (withLength) => {
+          const text = JSON.stringify({
+            response: { message: "Fresh produce: café, 農場, 🥕".repeat(40) },
+          });
+          const body = compress(Buffer.from(text));
+          // Distinguish compressed bytes from both decoded byte and character
+          // counts so accidental decompression/re-encoding cannot pass.
+          expect(body.length).not.toBe(Buffer.byteLength(text));
+          expect(body.length).not.toBe(text.length);
+          let finishStream: (() => void) | undefined;
+          replies.push({
+            status: 200,
+            body,
+            withLength,
+            headers: {
+              "content-encoding": encoding,
+              connection: "keep-alive",
+              "keep-alive": "timeout=37, max=11",
+              "cache-control": "no-store",
+              "set-cookie": ["__session=compressed; HttpOnly; Secure; Path=/"],
+              vary: "Accept-Encoding",
+            },
+            interrupt: (res) => {
+              const split = Math.floor(body.length / 2);
+              if (withLength) {
+                // Do not finish until the client sees the first compressed
+                // chunk: buffering a length-known response would time out.
+                finishStream = () => res.end(body.subarray(split));
+                res.write(body.subarray(0, split));
+              } else {
+                res.write(body.subarray(0, split));
+                setImmediate(() => res.end(body.subarray(split)));
+              }
+            },
+          });
+
+          const response = await readUntilClosed(() => {
+            const finish = finishStream;
+            finishStream = undefined;
+            finish?.();
+          });
+
+          expect(response).toMatchObject({
+            status: 200, complete: true, aborted: false, errors: [],
+          });
+          expect(response.body).toEqual(body);
+          expect(response.headers["content-encoding"]).toBe(encoding);
+          expect(response.headers["content-length"]).toBe(String(body.length));
+          expect(response.headers["transfer-encoding"]).toBeUndefined();
+          expect(response.headers["keep-alive"]).toBeUndefined();
+          // Node may generate its own Connection: close for this agent-free
+          // downstream connection; the upstream keep-alive must not leak.
+          expect(response.headers.connection).toBe("close");
+          expect(response.headers["cache-control"]).toBe("no-store");
+          expect(response.headers.vary).toBe("Accept-Encoding");
+          expect(response.headers["set-cookie"]).toEqual([
+            "__session=compressed; HttpOnly; Secure; Path=/",
+          ]);
+          expect(forwarded).toHaveLength(1);
+        },
+      );
+    });
+
+    it.each([
+      { method: "HEAD", status: 200, withLength: false },
+      { method: "HEAD", status: 200, withLength: true },
+      { method: "GET", status: 204, withLength: false },
+      { method: "GET", status: 204, withLength: true },
+      { method: "GET", status: 304, withLength: false },
+      { method: "GET", status: 304, withLength: true },
+    ])(
+      "keeps $method/$status bodyless (length-known: $withLength)",
+      async ({ method, status, withLength }) => {
+        const body = gzipSync(Buffer.from('{"response":{"message":"café 🥕"}}'));
+        replies.push({
+          status,
+          body,
+          withLength,
+          headers: {
+            "content-encoding": "gzip",
+            connection: "keep-alive",
+            "keep-alive": "timeout=37, max=11",
+          },
+        });
+
+        const response = await readUntilClosed(undefined, method);
+
+        expect(response).toMatchObject({
+          status, complete: true, aborted: false, errors: [],
+        });
+        expect(response.body).toEqual(Buffer.alloc(0));
+        expect(response.headers["content-encoding"]).toBe("gzip");
+        // HEAD/304 may retain representation length, but 204 must never
+        // advertise one. Missing lengths must not be synthesized as zero.
+        expect(response.headers["content-length"]).toBe(
+          withLength && status !== 204 ? String(body.length) : undefined,
+        );
+        expect(response.headers["transfer-encoding"]).toBeUndefined();
+        expect(response.headers["keep-alive"]).toBeUndefined();
+        expect(response.headers.connection).toBe("close");
+        expect(forwarded).toHaveLength(1);
+        expect(forwarded[0]).toMatchObject({
+          method, path: "/v1/client/sign_ins",
+        });
+      },
+    );
+
+    it.each(["", '{"response":'] as const)(
+      "returns an empty, length-delimited 502 when the buffered upstream disconnects after %j",
+      async (partialBody) => {
+        replies.push({
+          status: 200,
+          body: "",
+          headers: {
+            "set-cookie": "__session=incomplete; HttpOnly; Secure",
+            "content-encoding": "gzip",
+          },
+          interrupt: (res) => {
+            // Send chunked headers (and optionally incomplete bytes) before
+            // disconnecting, so this exercises proxyRes rather than a failure
+            // to establish the upstream connection.
+            res.flushHeaders();
+            res.write(partialBody, () => setImmediate(() => res.destroy()));
+          },
+        });
+
+        const response = await readUntilClosed();
+
+        expect(response).toMatchObject({
+          status: 502, body: Buffer.alloc(0), complete: true, aborted: false, errors: [],
+        });
+        expect(response.headers["content-length"]).toBe("0");
+        expect(response.headers["transfer-encoding"]).toBeUndefined();
+        expect(response.headers["content-encoding"]).toBeUndefined();
+        expect(response.headers["set-cookie"]).toBeUndefined();
+        expect(forwarded).toHaveLength(1);
+      },
+    );
+
+    it("aborts a length-known response when upstream fails after headers and partial bytes reach the client", async () => {
+      const body = '{"response":{"status":"complete"}}';
+      const partialBody = '{"response":';
+      let interruptUpstream: (() => void) | undefined;
+      replies.push({
+        status: 200,
+        body,
+        withLength: true,
+        interrupt: (res) => {
+          interruptUpstream = () => res.destroy();
+          res.write(partialBody);
+          // The client triggers the disconnect only after observing data.
+          // This proves headers were sent before the upstream stream errors.
+        },
+      });
+
+      const response = await readUntilClosed(() => interruptUpstream?.());
+
+      expect(response).toMatchObject({
+        status: 200,
+        body: Buffer.from(partialBody),
+        complete: false,
+        aborted: true,
+        errors: ["ECONNRESET"],
+      });
+      expect(response.headers["content-length"]).toBe(String(Buffer.byteLength(body)));
+      expect(response.headers["transfer-encoding"]).toBeUndefined();
+      expect(forwarded).toHaveLength(1);
+    });
   });
 
   it.each([

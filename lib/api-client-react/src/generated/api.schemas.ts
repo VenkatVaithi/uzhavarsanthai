@@ -5,6 +5,71 @@
  * Farm Market API
  * OpenAPI spec version: 0.1.0
  */
+export type CommerceConfigProvider = typeof CommerceConfigProvider[keyof typeof CommerceConfigProvider];
+
+
+export const CommerceConfigProvider = {
+  shopify: 'shopify',
+} as const;
+
+export type CommerceConfigCurrencyCode = typeof CommerceConfigCurrencyCode[keyof typeof CommerceConfigCurrencyCode];
+
+
+export const CommerceConfigCurrencyCode = {
+  USD: 'USD',
+} as const;
+
+export type CommerceConfigBusinessCountry = typeof CommerceConfigBusinessCountry[keyof typeof CommerceConfigBusinessCountry];
+
+
+export const CommerceConfigBusinessCountry = {
+  IN: 'IN',
+} as const;
+
+export interface CommerceConfig {
+  provider: CommerceConfigProvider;
+  currencyCode: CommerceConfigCurrencyCode;
+  businessCountry: CommerceConfigBusinessCountry;
+  catalogReady: boolean;
+}
+
+export interface HostedCheckoutItem {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
+  productId: number;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
+  quantity: number;
+}
+
+export interface HostedCheckoutInput {
+  /** @maxLength 320 */
+  email?: string;
+  /** @maxLength 1000 */
+  notes?: string;
+  /**
+     * @minItems 1
+     * @maxItems 100
+     */
+  items: HostedCheckoutItem[];
+}
+
+export type HostedCheckoutCurrencyCode = typeof HostedCheckoutCurrencyCode[keyof typeof HostedCheckoutCurrencyCode];
+
+
+export const HostedCheckoutCurrencyCode = {
+  USD: 'USD',
+} as const;
+
+export interface HostedCheckout {
+  checkoutUrl: string;
+  currencyCode: HostedCheckoutCurrencyCode;
+}
+
 export interface HealthStatus {
   status: string;
 }
@@ -120,11 +185,28 @@ export interface OrderItem {
   unit?: string | null;
 }
 
+/**
+ * Pending may become confirmed or cancelled. Confirmed may become shipped
+or cancelled. Shipped may become delivered. Delivered and cancelled are
+terminal. Repeating the same status is an idempotent no-op.
+
+ */
+export type FulfillmentStatus = typeof FulfillmentStatus[keyof typeof FulfillmentStatus];
+
+
+export const FulfillmentStatus = {
+  pending: 'pending',
+  confirmed: 'confirmed',
+  shipped: 'shipped',
+  delivered: 'delivered',
+  cancelled: 'cancelled',
+} as const;
+
 export interface Order {
   id: number;
   buyerName: string;
   buyerEmail: string;
-  status: string;
+  status: FulfillmentStatus;
   totalAmount: number;
   /** @nullable */
   notes?: string | null;
@@ -146,8 +228,52 @@ export interface OrderInput {
   items: OrderItemInput[];
 }
 
+export type OrderOwnershipRecoveryInputVerificationMethod = typeof OrderOwnershipRecoveryInputVerificationMethod[keyof typeof OrderOwnershipRecoveryInputVerificationMethod];
+
+
+export const OrderOwnershipRecoveryInputVerificationMethod = {
+  receipt_verified: 'receipt_verified',
+  payment_record_verified: 'payment_record_verified',
+} as const;
+
+export interface OrderOwnershipRecoveryInput {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     * @pattern ^\S+$
+     */
+  buyerUserId: string;
+  verificationMethod: OrderOwnershipRecoveryInputVerificationMethod;
+  /**
+     * Restricted support case reference documenting purchase proof and destination account verification.
+     * @minLength 3
+     * @maxLength 200
+     * @pattern ^[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}$
+     */
+  evidenceReference: string;
+}
+
+export type OrderOwnershipRecoveryVerificationMethod = typeof OrderOwnershipRecoveryVerificationMethod[keyof typeof OrderOwnershipRecoveryVerificationMethod];
+
+
+export const OrderOwnershipRecoveryVerificationMethod = {
+  receipt_verified: 'receipt_verified',
+  payment_record_verified: 'payment_record_verified',
+} as const;
+
+export interface OrderOwnershipRecovery {
+  id: number;
+  orderId: number;
+  buyerUserId: string;
+  operatorUserId: string;
+  operatorClerkId: string;
+  verificationMethod: OrderOwnershipRecoveryVerificationMethod;
+  evidenceReference: string;
+  createdAt: string;
+}
+
 export interface OrderStatusUpdate {
-  status: string;
+  status: FulfillmentStatus;
 }
 
 export interface MarketStats {
@@ -174,12 +300,5 @@ farmerId?: number | null;
  * @nullable
  */
 search?: string | null;
-};
-
-export type ListOrdersParams = {
-/**
- * Filter orders by buyer email
- */
-buyerEmail?: string;
 };
 

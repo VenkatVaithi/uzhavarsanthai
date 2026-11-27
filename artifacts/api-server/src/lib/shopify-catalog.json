@@ -1,0 +1,111 @@
+{
+  "enabled": true,
+  "currencyCode": "USD",
+  "businessCountry": "IN",
+  "products": [
+    {
+      "localId": 1,
+      "productId": "gid://shopify/Product/15509564653702",
+      "variantId": "gid://shopify/ProductVariant/68062744215686",
+      "handle": "farm-market-1",
+      "unit": "lb",
+      "initialized": true
+    },
+    {
+      "localId": 2,
+      "productId": "gid://shopify/Product/15509567504518",
+      "variantId": "gid://shopify/ProductVariant/68062750539910",
+      "handle": "farm-market-2",
+      "unit": "bunch",
+      "initialized": true
+    },
+    {
+      "localId": 3,
+      "productId": "gid://shopify/Product/15509567668358",
+      "variantId": "gid://shopify/ProductVariant/68062750703750",
+      "handle": "farm-market-3",
+      "unit": "bunch",
+      "initialized": true
+    },
+    {
+      "localId": 4,
+      "productId": "gid://shopify/Product/15509567799430",
+      "variantId": "gid://shopify/ProductVariant/68062750867590",
+      "handle": "farm-market-4",
+      "unit": "each",
+      "initialized": true
+    },
+    {
+      "localId": 5,
+      "productId": "gid://shopify/Product/15509567930502",
+      "variantId": "gid://shopify/ProductVariant/68062751096966",
+      "handle": "farm-market-5",
+      "unit": "dozen",
+      "initialized": true
+    },
+    {
+      "localId": 6,
+      "productId": "gid://shopify/Product/15509568028806",
+      "variantId": "gid://shopify/ProductVariant/68062751260806",
+      "handle": "farm-market-6",
+      "unit": "each",
+      "initialized": true
+    },
+    {
+      "localId": 7,
+      "productId": "gid://shopify/Product/15509568127110",
+      "variantId": "gid://shopify/ProductVariant/68062751424646",
+      "handle": "farm-market-7",
+      "unit": "lb",
+      "initialized": true
+    },
+    {
+      "localId": 8,
+      "productId": "gid://shopify/Product/15509568258182",
+      "variantId": "gid://shopify/ProductVariant/68062751785094",
+      "handle": "farm-market-8",
+      "unit": "lb",
+      "initialized": true
+    },
+    {
+      "localId": 9,
+      "productId": "gid://shopify/Product/15509568323718",
+      "variantId": "gid://shopify/ProductVariant/68062751948934",
+      "handle": "farm-market-9",
+      "unit": "8oz",
+      "initialized": true
+    },
+    {
+      "localId": 10,
+      "productId": "gid://shopify/Product/15509568356486",
+      "variantId": "gid://shopify/ProductVariant/68062751981702",
+      "handle": "farm-market-10",
+      "unit": "4oz",
+      "initialized": true
+    },
+    {
+      "localId": 11,
+      "productId": "gid://shopify/Product/15509568389254",
+      "variantId": "gid://shopify/ProductVariant/68062752014470",
+      "handle": "farm-market-11",
+      "unit": "16oz jar",
+      "initialized": true
+    },
+    {
+      "localId": 12,
+      "productId": "gid://shopify/Product/15509568487558",
+      "variantId": "gid://shopify/ProductVariant/68062752112774",
+      "handle": "farm-market-12",
+      "unit": "16oz jar",
+      "initialized": true
+    },
+    {
+      "localId": 13,
+      "productId": "gid://shopify/Product/15509568585862",
+      "variantId": "gid://shopify/ProductVariant/68062752211078",
+      "handle": "farm-market-13",
+      "unit": "12oz jar",
+      "initialized": true
+    }
+  ]
+}

@@ -8,6 +8,12 @@
     "./schema": "./src/schema/index.ts"
   },
   "scripts": {
+    "test": "node --test ./scripts/*.test.mjs",
+    "setup": "node ./scripts/setup-schema.mjs",
+    "migrate:order-status": "node ./scripts/migrate-order-status.mjs",
+    "migrate:farmer-ownership": "node ./scripts/migrate-farmer-ownership.mjs",
+    "migrate:order-ownership": "node ./scripts/migrate-order-ownership.mjs",
+    "migrate:order-recovery": "node ./scripts/migrate-order-recovery.mjs",
     "push": "drizzle-kit push --config ./drizzle.config.ts",
     "push-force": "drizzle-kit push --force --config ./drizzle.config.ts"
   },

@@ -1,5 +1,5 @@
 import { Link, useParams, useLocation } from "wouter";
-import { useGetOrder, getGetOrderQueryKey } from "@workspace/api-client-react";
+import { useGetOrder, getGetOrderQueryKey, type FulfillmentStatus } from "@workspace/api-client-react";
 import { useAuth } from "@clerk/react";
 import { motion } from "framer-motion";
 import {
@@ -15,7 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 const statusConfig: Record<
-  string,
+  FulfillmentStatus,
   { label: string; color: string; Icon: React.ElementType; description: string }
 > = {
   pending: {
@@ -120,7 +120,12 @@ export default function OrderDetail() {
     );
   }
 
-  const cfg = statusConfig[order.status] ?? statusConfig.pending;
+  const cfg = statusConfig[order.status] ?? {
+    label: "Unknown status",
+    color: "bg-muted text-muted-foreground border-border",
+    Icon: Package,
+    description: "This order has an unrecognized fulfillment status. Please contact the market team.",
+  };
   const { Icon } = cfg;
   const currentStepIdx = steps.indexOf(order.status as (typeof steps)[number]);
   const isCancelled = order.status === "cancelled";
@@ -167,7 +172,7 @@ export default function OrderDetail() {
         </div>
 
         {/* Progress stepper */}
-        {!isCancelled && (
+        {!isCancelled && currentStepIdx >= 0 && (
           <div className="mb-8">
             <div className="flex items-center justify-between mb-2">
               {steps.map((s, idx) => {

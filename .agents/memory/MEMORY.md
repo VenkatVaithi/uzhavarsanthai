@@ -1,3 +1,5 @@
 - [GitHub check-in connector behavior](github-checkin-connector.md) — large Git tree writes and executable HTML payloads may be blocked by the connector proxy.
 - [Database SSL modes](database-ssl-environment.md) — development Postgres does not support SSL; enforce verify-full only for production connections.
 - [Clerk abuse-protection testing](clerk-abuse-testing.md) — verify the app’s proxy boundary, not retired local authentication limits or provider-owned thresholds.
+- [API codegen validation](api-codegen-validation.md) — Orval defaults omit non-200 response validators and do not enforce integer path IDs.
+- [Shopify commerce requirements](shopify-commerce.md) — existing catalog, India-based market, USD/INR requested, one business receives payments; no invented prices or stock.

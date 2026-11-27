@@ -1,9 +1,12 @@
-import { pgTable, serial, text, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, varchar } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
+import { usersTable } from "./auth";
 
 export const farmersTable = pgTable("farmers", {
   id: serial("id").primaryKey(),
+  // Legacy farms stay unclaimed; never infer ownership from names or email.
+  userId: varchar("user_id").unique().references(() => usersTable.id, { onDelete: "set null" }),
   name: text("name").notNull(),
   bio: text("bio"),
   location: text("location").notNull(),

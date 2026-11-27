@@ -11,7 +11,7 @@ export default function FarmerDetail() {
   const { id } = useParams<{ id: string }>();
   const farmerId = Number(id);
   const { data: farmer, isLoading: farmerLoading } = useGetFarmer(farmerId, { query: { enabled: !!farmerId, queryKey: getGetFarmerQueryKey(farmerId) } });
-  const { data: products, isLoading: productsLoading } = useListProducts(
+  const { data: products, isLoading: productsLoading, isError: productsError, refetch: retryProducts } = useListProducts(
     { farmerId },
     { query: { enabled: !!farmerId, queryKey: getListProductsQueryKey({ farmerId }) } }
   );
@@ -67,6 +67,11 @@ export default function FarmerDetail() {
       {productsLoading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {[1,2,3,4].map(i => <div key={i} className="rounded-xl bg-card border border-border h-64 animate-pulse" />)}
+        </div>
+      ) : productsError ? (
+        <div role="alert" className="rounded-xl border border-border p-6">
+          <p className="mb-4">We couldn't load current Shopify products. Please try again.</p>
+          <Button variant="outline" onClick={() => retryProducts()}>Retry products</Button>
         </div>
       ) : products?.length === 0 ? (
         <p className="text-muted-foreground">No products listed yet.</p>

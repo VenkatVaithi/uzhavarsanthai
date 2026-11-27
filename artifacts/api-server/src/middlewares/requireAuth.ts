@@ -1,6 +1,6 @@
-import { getAuth } from "@clerk/express";
+import { clerkClient, getAuth } from "@clerk/express";
 import { db, usersTable } from "@workspace/db";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { NextFunction, Request, Response } from "express";
 
 declare global {
@@ -24,7 +24,6 @@ export interface BridgeAuth {
 
 export interface UserBridgeStore {
   findById(id: string): Promise<DbUser | undefined>;
-  findByEmail(email: string): Promise<DbUser | undefined>;
   insert(values: {
     id: string;
     email: string | null;
@@ -42,14 +41,6 @@ const userBridgeStore: UserBridgeStore = {
       .limit(1);
     return user;
   },
-  async findByEmail(email) {
-    const [user] = await db
-      .select()
-      .from(usersTable)
-      .where(sql`lower(${usersTable.email}) = ${email}`)
-      .limit(1);
-    return user;
-  },
   async insert(values) {
     const [user] = await db
       .insert(usersTable)
@@ -64,33 +55,47 @@ export async function resolveLocalUser(
   auth: BridgeAuth,
   store: UserBridgeStore,
 ): Promise<DbUser | undefined> {
-  const legacyUserId =
-    claimAsString(auth.sessionClaims?.userId) ?? claimAsString(auth.userId);
-
-  if (!legacyUserId) {
+  const clerkId = claimAsString(auth.userId);
+  if (!clerkId) {
     return undefined;
   }
 
-  let dbUser = await store.findById(legacyUserId);
+  // Only Clerk's authenticated subject identifies a native account. Custom
+  // session claims and email matches are never ownership evidence.
+  const nativeUser = await store.findById(clerkId);
+  const profile = await clerkClient.users.getUser(clerkId);
+  if (profile.id !== clerkId) return undefined;
+  const primaryEmail = profile.emailAddresses.find(
+    (address) => address.id === profile.primaryEmailAddressId,
+  );
+  const email = primaryEmail?.verification?.status === "verified"
+    ? claimAsString(primaryEmail.emailAddress)?.toLowerCase() ?? null
+    : null;
 
-  const email = claimAsString(auth.sessionClaims?.email)?.toLowerCase() ?? null;
-
-  if (!dbUser && email) {
-    dbUser = await store.findByEmail(email);
+  // externalId is assigned by the trusted Clerk migration/admin API, not by
+  // session templates or user-editable metadata. Clerk enforces its uniqueness.
+  // Fail closed on missing evidence or conflicting native/legacy identities.
+  const legacyId = claimAsString(profile.externalId);
+  if (legacyId && legacyId !== clerkId) {
+    const legacyUser = await store.findById(legacyId);
+    if (nativeUser || !legacyUser || !email ||
+        legacyUser.email?.trim().toLowerCase() !== email) {
+      return undefined;
+    }
+    return legacyUser;
   }
 
-  if (!dbUser) {
-    dbUser = await store.insert({
-      id: legacyUserId,
-      email,
-      firstName: claimAsString(auth.sessionClaims?.firstName),
-      lastName: claimAsString(auth.sessionClaims?.lastName),
-    });
+  if (nativeUser) return nativeUser;
+  if (!email) return undefined;
 
-    dbUser ??= await store.findById(legacyUserId);
-  }
-
-  return dbUser;
+  const inserted = await store.insert({
+    id: clerkId,
+    email,
+    firstName: profile.firstName,
+    lastName: profile.lastName,
+  });
+  // An email conflict must never fall back to the row owning that email.
+  return inserted ?? await store.findById(clerkId);
 }
 
 export function createRequireAuth(
@@ -103,8 +108,7 @@ export function createRequireAuth(
     next: NextFunction,
   ): Promise<void> {
     const auth = readAuth(req);
-    const hasIdentity =
-      claimAsString(auth.sessionClaims?.userId) ?? claimAsString(auth.userId);
+    const hasIdentity = claimAsString(auth.userId);
 
     if (!hasIdentity) {
       res.status(401).json({ error: "Unauthorized" });

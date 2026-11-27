@@ -10,7 +10,7 @@ import { trackEvent } from "../lib/analytics";
 export default function ProductDetail() {
   const { id } = useParams<{ id: string }>();
   const productId = Number(id);
-  const { data: product, isLoading } = useGetProduct(productId, { query: { enabled: !!productId, queryKey: getGetProductQueryKey(productId) } });
+  const { data: product, isLoading, isError, refetch } = useGetProduct(productId, { query: { enabled: !!productId, queryKey: getGetProductQueryKey(productId) } });
   const { data: farmer } = useGetFarmer(product?.farmerId ?? 0, { query: { enabled: !!product?.farmerId, queryKey: getGetFarmerQueryKey(product?.farmerId ?? 0) } });
   const { addItem } = useCart();
   const [qty, setQty] = useState(1);
@@ -54,6 +54,13 @@ export default function ProductDetail() {
     </div>
   );
 
+  if (isError) return (
+    <div role="alert" className="container mx-auto px-4 py-24 text-center">
+      <h2 className="text-2xl font-serif font-bold mb-4">Unable to load this product</h2>
+      <p className="text-muted-foreground mb-4">Current price and availability could not be confirmed.</p>
+      <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
+    </div>
+  );
   if (!product) return (
     <div className="container mx-auto px-4 py-24 text-center">
       <h2 className="text-2xl font-serif font-bold mb-4">Product not found</h2>

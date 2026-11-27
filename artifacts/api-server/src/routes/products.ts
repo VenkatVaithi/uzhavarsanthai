@@ -1,8 +1,12 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { productsTable, farmersTable, categoriesTable } from "@workspace/db";
-import { eq, and, ilike, isNull, or } from "drizzle-orm";
+import { eq, and, ilike } from "drizzle-orm";
 import { z } from "zod";
+import { requireAuth } from "../middlewares/requireAuth";
+import { authorizeFarm, productWriteScope, requireFarmWriter } from "../middlewares/requireFarmWriter";
+import { isOrderHistoryConflict } from "../lib/catalog-deletion";
+import { hydrateShopifyProducts } from "../lib/shopify-commerce";
 
 const router = Router();
 
@@ -61,7 +65,6 @@ async function getProductsWithJoins(filters: {
       and(
         filters.categoryId != null ? eq(productsTable.categoryId, filters.categoryId) : undefined,
         filters.farmerId != null ? eq(productsTable.farmerId, filters.farmerId) : undefined,
-        filters.search ? ilike(productsTable.name, `%${filters.search}%`) : undefined,
         filters.featuredOnly ? eq(productsTable.featured, true) : undefined,
       )
     )
@@ -71,7 +74,11 @@ async function getProductsWithJoins(filters: {
 
 router.get("/products/featured", async (req, res): Promise<void> => {
   const rows = await getProductsWithJoins({ featuredOnly: true });
-  res.json(rows.map(formatProduct));
+  try {
+    res.json((await hydrateShopifyProducts(rows)).map(formatProduct));
+  } catch {
+    res.status(503).json({ error: "Shopify catalog is temporarily unavailable." });
+  }
 });
 
 router.get("/products", async (req, res): Promise<void> => {
@@ -79,17 +86,22 @@ router.get("/products", async (req, res): Promise<void> => {
   const farmerId = req.query.farmerId ? Number(req.query.farmerId) : null;
   const search = req.query.search ? String(req.query.search) : null;
   const rows = await getProductsWithJoins({ categoryId, farmerId, search });
-  res.json(rows.map(formatProduct));
+  try {
+    const products = await hydrateShopifyProducts(rows);
+    res.json(products.filter(p => !search || p.name.toLowerCase().includes(search.toLowerCase())).map(formatProduct));
+  } catch {
+    res.status(503).json({ error: "Shopify catalog is temporarily unavailable." });
+  }
 });
 
-router.post("/products", async (req, res): Promise<void> => {
+router.post("/products", requireAuth, requireFarmWriter, async (req, res): Promise<void> => {
   const schema = z.object({
     name: z.string().min(1),
     description: z.string().optional(),
     price: z.number().positive(),
     unit: z.string().min(1),
     imageUrl: z.string().optional(),
-    farmerId: z.number().int(),
+    farmerId: z.number().int().positive().safe(),
     categoryId: z.number().int(),
     inStock: z.boolean().optional(),
     featured: z.boolean().optional(),
@@ -99,6 +111,7 @@ router.post("/products", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Invalid input" });
     return;
   }
+  if (!await authorizeFarm(req, res, parsed.data.farmerId)) return;
   const [product] = await db.insert(productsTable).values({
     ...parsed.data,
     price: String(parsed.data.price),
@@ -135,11 +148,30 @@ router.get("/products/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Product not found" });
     return;
   }
-  res.json(formatProduct(rows[0]));
+  try {
+    const [product] = await hydrateShopifyProducts(rows);
+    if (!product) {
+      res.status(404).json({ error: "Product is not available in the Shopify catalog." });
+      return;
+    }
+    res.json(formatProduct(product));
+  } catch {
+    res.status(503).json({ error: "Shopify catalog is temporarily unavailable." });
+  }
 });
 
-router.patch("/products/:id", async (req, res): Promise<void> => {
+router.patch("/products/:id", requireAuth, requireFarmWriter, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid product ID" });
+    return;
+  }
+  const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, id));
+  if (!existing) {
+    res.status(404).json({ error: "Product not found" });
+    return;
+  }
+  if (!await authorizeFarm(req, res, existing.farmerId)) return;
   const schema = z.object({
     name: z.string().min(1).optional(),
     description: z.string().optional(),
@@ -151,13 +183,14 @@ router.patch("/products/:id", async (req, res): Promise<void> => {
     featured: z.boolean().optional(),
   });
   const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
+  if (!parsed.success || Object.keys(parsed.data).length === 0) {
     res.status(400).json({ error: "Invalid input" });
     return;
   }
   const updateData: Record<string, unknown> = { ...parsed.data };
   if (parsed.data.price !== undefined) updateData.price = String(parsed.data.price);
-  const [product] = await db.update(productsTable).set(updateData).where(eq(productsTable.id, id)).returning();
+  const [product] = await db.update(productsTable).set(updateData)
+    .where(and(eq(productsTable.id, id), productWriteScope(req))).returning();
   if (!product) {
     res.status(404).json({ error: "Product not found" });
     return;
@@ -186,9 +219,32 @@ router.patch("/products/:id", async (req, res): Promise<void> => {
   res.json(formatProduct(rows[0]));
 });
 
-router.delete("/products/:id", async (req, res): Promise<void> => {
+router.delete("/products/:id", requireAuth, requireFarmWriter, async (req, res): Promise<void> => {
   const id = Number(req.params.id);
-  await db.delete(productsTable).where(eq(productsTable.id, id));
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid product ID" });
+    return;
+  }
+  const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, id));
+  if (!existing) {
+    res.status(404).json({ error: "Product not found" });
+    return;
+  }
+  if (!await authorizeFarm(req, res, existing.farmerId)) return;
+  try {
+    const [product] = await db.delete(productsTable)
+      .where(and(eq(productsTable.id, id), productWriteScope(req))).returning();
+    if (!product) {
+      res.status(404).json({ error: "Product not found" });
+      return;
+    }
+  } catch (error) {
+    if (!isOrderHistoryConflict(error)) throw error;
+    res.status(409).json({
+      error: "This listing has order history and cannot be deleted. Keep it and mark it out of stock using PATCH /api/products/" + id + " with inStock: false.",
+    });
+    return;
+  }
   res.status(204).send();
 });
 

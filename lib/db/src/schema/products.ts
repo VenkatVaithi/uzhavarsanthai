@@ -11,6 +11,8 @@ export const productsTable = pgTable("products", {
   price: numeric("price", { precision: 10, scale: 2 }).notNull(),
   unit: text("unit").notNull(),
   imageUrl: text("image_url"),
+  // Cascading farm removal is atomic: the order_items FK blocks the whole
+  // deletion if any listing has history, retaining the farm and every listing.
   farmerId: integer("farmer_id").notNull().references(() => farmersTable.id, { onDelete: "cascade" }),
   categoryId: integer("category_id").notNull().references(() => categoriesTable.id),
   inStock: boolean("in_stock").default(true).notNull(),

@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { useListOrders, getListOrdersQueryKey } from "@workspace/api-client-react";
+import { useListOrders, getListOrdersQueryKey, type FulfillmentStatus } from "@workspace/api-client-react";
 import { useAuth, useUser } from "@clerk/react";
 import { motion } from "framer-motion";
 import {
@@ -15,7 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 
 const statusConfig: Record<
-  string,
+  FulfillmentStatus,
   { label: string; color: string; Icon: React.ElementType }
 > = {
   pending: {
@@ -45,8 +45,12 @@ const statusConfig: Record<
   },
 };
 
-function StatusBadge({ status }: { status: string }) {
-  const cfg = statusConfig[status] ?? statusConfig.pending;
+function StatusBadge({ status }: { status: FulfillmentStatus }) {
+  const cfg = statusConfig[status] ?? {
+    label: "Unknown status",
+    color: "bg-muted text-muted-foreground border-border",
+    Icon: Package,
+  };
   const { Icon } = cfg;
   return (
     <span
@@ -60,15 +64,14 @@ function StatusBadge({ status }: { status: string }) {
 
 export default function Orders() {
   const { user } = useUser();
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, userId } = useAuth();
   const [, navigate] = useLocation();
 
   const email = user?.primaryEmailAddress?.emailAddress ?? "";
-  const params = { buyerEmail: email };
-  const { data: orders, isLoading: ordersLoading } = useListOrders(params, {
+  const { data: orders, isLoading: ordersLoading } = useListOrders({
     query: {
-      enabled: isLoaded && !!isSignedIn && !!email,
-      queryKey: getListOrdersQueryKey(params),
+      enabled: isLoaded && !!isSignedIn,
+      queryKey: [...getListOrdersQueryKey(), userId],
     },
   });
 
@@ -115,7 +118,11 @@ export default function Orders() {
           Your Orders
         </h1>
         <p className="text-muted-foreground">
-          Hi {displayName} — here's everything you've ordered from the market.
+          Hi {displayName} — here are your historical market orders.
+        </p>
+        <p className="text-sm text-muted-foreground mt-3 rounded-xl bg-muted p-4">
+          New purchases are processed by Shopify and do not appear in this historical list.
+          Use the receipt and order-status link Shopify sends after checkout to track those purchases.
         </p>
       </div>
 
@@ -140,11 +147,11 @@ export default function Orders() {
             </div>
           </div>
           <h3 className="text-xl font-serif font-bold text-foreground mb-3">
-            No orders yet
+            No historical orders
           </h3>
           <p className="text-muted-foreground mb-8 max-w-sm mx-auto">
-            When you place your first order, it'll show up here so you can track
-            it from farm to door.
+            Earlier market orders appear here. For new Shopify purchases, use
+            the order-status link in your Shopify receipt.
           </p>
           <Button asChild className="rounded-full px-8">
             <Link href="/products">
