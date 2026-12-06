@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "wouter";
-import { ApiError, useCreateShopifyCheckout, useListProducts, getListProductsQueryKey } from "@workspace/api-client-react";
+import { ApiError, useCreateOrder, useListProducts, getListProductsQueryKey, type Order } from "@workspace/api-client-react";
 import { Trash2, Minus, Plus, ShoppingBag, ArrowRight, ArrowLeft, Sprout, ShieldCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { trackEvent } from "../lib/analytics";
 function checkoutError(error: unknown) {
   if (error instanceof ApiError && error.data && typeof error.data === "object"
       && "error" in error.data && typeof error.data.error === "string") return error.data.error;
-  return "We couldn't open secure checkout. Your cart has been kept. Please try again.";
+  return "We couldn't place your order. Your cart has been kept. Please try again.";
 }
 
 export default function Cart() {
@@ -18,9 +18,11 @@ export default function Cart() {
   const { data: products, isLoading, isFetching, isError, refetch } = useListProducts(undefined, {
     query: { queryKey: getListProductsQueryKey(), staleTime: 0, refetchOnMount: "always", refetchInterval: 30_000, retry: false },
   });
-  const checkout = useCreateShopifyCheckout();
+  const checkout = useCreateOrder();
+  const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
   const [step, setStep] = useState<"cart" | "checkout">("cart");
   const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   // Saved cart snapshots never determine price or availability at checkout.
@@ -41,22 +43,46 @@ export default function Cart() {
     }
     try {
       const result = await checkout.mutateAsync({ data: {
-        ...(email.trim() ? { email: email.trim() } : {}),
+        buyerName: name.trim(),
+        buyerEmail: email.trim(),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
         items: items.map(i => ({ productId: i.product.id, quantity: i.quantity })),
       } });
-      const url = new URL(result.checkoutUrl);
-      if (url.protocol !== "https:") throw new Error("Invalid checkout URL");
-      trackEvent("shopify_checkout_opened", { item_count: items.length, currency: "USD" });
-      // Shopify confirms payment and sends the receipt. A checkout redirect
-      // is not a paid order, so never clear the cart or show payment success here.
-      window.location.assign(url.toString());
+      setPlacedOrder(result);
+      clearCart();
+      trackEvent("order_placed", {
+        order_id: result.id, total_amount: result.totalAmount,
+        item_count: result.items.length, payment_method: "pay_at_pickup",
+      });
     } catch (cause) {
       setError(checkoutError(cause));
       void refetch();
     }
   };
 
+  if (placedOrder) {
+    return (
+      <div className="container mx-auto px-4 py-16 max-w-2xl text-center">
+        <ShieldCheck className="w-12 h-12 text-primary mx-auto mb-4" />
+        <h1 className="text-3xl font-serif font-bold mb-3">Order received</h1>
+        <p className="mb-4">Thank you, {placedOrder.buyerName}. Your order #{placedOrder.id} has been saved.</p>
+        <p className="font-semibold text-lg mb-2">Pay ${placedOrder.totalAmount.toFixed(2)} USD at pickup</p>
+        <p className="text-sm text-muted-foreground mb-6">No online payment has been collected. Contact your farmer to arrange pickup.</p>
+        <ul className="text-left border rounded-xl p-4 mb-6 space-y-2">
+          {placedOrder.items.map((item, index) => (
+            <li key={`${item.productId}-${index}`} className="flex justify-between gap-3">
+              <span>{item.productName ?? `Product #${item.productId}`} × {item.quantity}</span>
+              <span>${(item.quantity * item.priceAtOrder).toFixed(2)}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm text-muted-foreground mb-6">Keep this order number. Automatic confirmation emails are not enabled.</p>
+        <Button asChild className="mr-3"><Link href="/products">Continue shopping</Link></Button>
+        <Button asChild variant="outline"><Link href="/orders">My orders</Link></Button>
+        <p className="text-xs text-muted-foreground mt-4">Order history is available for purchases placed while logged in.</p>
+      </div>
+    );
+  }
   if (!items.length) {
     return (
       <div className="container mx-auto px-4 py-24 text-center">
@@ -69,9 +95,9 @@ export default function Cart() {
   }
   return (
     <div className="container mx-auto px-4 py-12 max-w-3xl">
-      <h1 className="text-4xl font-serif font-bold mb-3">{step === "cart" ? "Your Cart" : "Secure checkout"}</h1>
+      <h1 className="text-4xl font-serif font-bold mb-3">{step === "cart" ? "Your Cart" : "Pay-at-pickup checkout"}</h1>
       <p className="text-sm text-muted-foreground mb-8">
-        Prices are in USD. Payment, delivery options, and final totals are confirmed on Shopify.
+        Prices are in USD. Place your order here and pay when you pick it up. No online payment is collected.
       </p>
       {isError && (
         <div role="alert" className="rounded-xl border border-destructive/30 p-4 mb-6 text-sm">
@@ -114,7 +140,7 @@ export default function Cart() {
         <div>
           <p className="text-sm text-muted-foreground">Estimated subtotal</p>
           <p className="text-3xl font-serif font-bold">{products && !isError ? `$${total.toFixed(2)} USD` : "—"}</p>
-          <p className="text-xs text-muted-foreground mt-1">Shipping and taxes calculated at Shopify checkout.</p>
+          <p className="text-xs text-muted-foreground mt-1">Pay at pickup. No delivery or shipping is included.</p>
         </div>
         <button disabled={checkout.isPending} onClick={clearCart} className="text-sm text-muted-foreground underline">Clear cart</button>
       </div>
@@ -126,9 +152,13 @@ export default function Cart() {
       ) : (
         <form onSubmit={handleCheckout} className="space-y-5">
           <div>
-            <label htmlFor="checkout-email" className="text-sm font-medium mb-1.5 block">Email address (optional)</label>
-            <Input id="checkout-email" type="email" autoComplete="email" maxLength={320} value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" disabled={checkout.isPending} />
-            <p className="text-xs text-muted-foreground mt-1">You can also enter your contact details on Shopify.</p>
+            <label htmlFor="checkout-name" className="text-sm font-medium mb-1.5 block">Your name</label>
+            <Input id="checkout-name" required autoComplete="name" maxLength={120} value={name} onChange={e => setName(e.target.value)} disabled={checkout.isPending} />
+          </div>
+          <div>
+            <label htmlFor="checkout-email" className="text-sm font-medium mb-1.5 block">Email address</label>
+            <Input id="checkout-email" required type="email" autoComplete="email" maxLength={320} value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" disabled={checkout.isPending} />
+            <p className="text-xs text-muted-foreground mt-1">Saved as your order contact. Automatic emails are not enabled.</p>
           </div>
           <div>
             <label htmlFor="checkout-notes" className="text-sm font-medium mb-1.5 block">Order notes (optional)</label>
@@ -138,16 +168,15 @@ export default function Cart() {
             <Button type="button" variant="outline" disabled={checkout.isPending} onClick={() => { setError(""); setStep("cart"); }} className="rounded-full"><ArrowLeft className="w-4 h-4 mr-1" /> Back</Button>
             <Button type="submit" disabled={!ready} className="flex-1 rounded-full gap-2">
               {checkout.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
-              {checkout.isPending ? "Opening Shopify…" : "Continue to Shopify"}
+              {checkout.isPending ? "Placing order…" : "Place order — pay at pickup"}
             </Button>
           </div>
         </form>
       )}
       {error && <p role="alert" className="text-destructive text-sm mt-5">{error}</p>}
       <div className="mt-8 p-4 border border-border rounded-xl text-sm text-muted-foreground">
-        <p className="font-medium text-foreground mb-1 flex gap-2 items-center"><ShieldCheck className="w-4 h-4" /> Payments handled by Shopify</p>
-        Payment methods depend on the store&apos;s configured gateway. Your order is only complete after Shopify confirms it.
-        Your cart stays here if you cancel or return; clear it after completing a purchase.
+        <p className="font-medium text-foreground mb-1 flex gap-2 items-center"><ShieldCheck className="w-4 h-4" /> Pay at pickup</p>
+        No card details or online payment are required. Your cart is cleared only after your order is successfully saved.
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation } from 'wouter';
-import { ShoppingBag, Menu, X, Leaf, ChevronDown, UserPlus, LogIn, LogOut, User } from 'lucide-react';
+import { ShoppingBag, Menu, X, Leaf, ChevronDown, UserPlus, LogIn, LogOut, User, ShieldCheck } from 'lucide-react';
 import { useCart } from '../context/cart';
 import { useClerk, useUser } from '@clerk/react';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,8 @@ export function Layout({ children }: { children: React.ReactNode }) {
     document.addEventListener('mousedown', handleClick);
     return () => document.removeEventListener('mousedown', handleClick);
   }, []);
+
+  const isAdmin = !!isSignedIn && (user?.publicMetadata as { role?: unknown } | undefined)?.role === 'admin';
 
   const navLinks = [
     { href: '/', label: 'Home' },
@@ -96,6 +98,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
                   </div>
                 )}
               </div>
+              {isAdmin && (
+                <Link href="/support/order-recovery" data-testid="link-order-recovery"
+                  className={`flex items-center gap-1.5 text-sm font-medium transition-colors hover:text-primary ${location === '/support/order-recovery' ? 'text-primary' : 'text-muted-foreground'}`}>
+                  <ShieldCheck className="w-4 h-4" /> Order recovery
+                </Link>
+              )}
             </nav>
           </div>
 
@@ -197,6 +205,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
             >
               <UserPlus className="w-4 h-4" /> Register as a Farmer
             </Link>
+            {isAdmin && (
+              <Link href="/support/order-recovery" data-testid="link-order-recovery-mobile" onClick={() => setMobileMenuOpen(false)}
+                className={`flex items-center gap-2 text-base font-medium ${location === '/support/order-recovery' ? 'text-primary' : 'text-muted-foreground'}`}>
+                <ShieldCheck className="w-4 h-4" /> Order recovery
+              </Link>
+            )}
             <div className="border-t border-border pt-2 mt-2">
               {isSignedIn && user ? (
                 <>

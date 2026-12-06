@@ -10,5 +10,5 @@ export type CommerceConfigProvider = typeof CommerceConfigProvider[keyof typeof 
 
 
 export const CommerceConfigProvider = {
-  shopify: 'shopify',
+  pay_at_pickup: 'pay_at_pickup',
 } as const;

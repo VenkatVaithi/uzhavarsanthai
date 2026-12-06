@@ -7,6 +7,14 @@
  */
 
 export interface OrderItemInput {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   productId: number;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
   quantity: number;
 }

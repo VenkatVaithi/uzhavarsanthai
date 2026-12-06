@@ -214,7 +214,7 @@ export default function OrderDetail() {
         {/* Buyer info */}
         <div className="rounded-xl bg-muted/30 border border-border p-5 mb-6">
           <p className="text-xs text-muted-foreground uppercase tracking-wide font-medium mb-2">
-            Delivery details
+            Order contact details
           </p>
           <p className="font-medium text-foreground text-sm">{order.buyerName}</p>
           <p className="text-muted-foreground text-sm">{order.buyerEmail}</p>

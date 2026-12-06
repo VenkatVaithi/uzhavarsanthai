@@ -64,14 +64,15 @@ router.post("/orders", async (req, res, next): Promise<void> => {
   }
   next();
 }, async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "private, no-store");
   const schema = z.object({
-    buyerName: z.string().min(1),
-    buyerEmail: z.string().min(1),
-    notes: z.string().optional(),
+    buyerName: z.string().trim().min(1).max(120),
+    buyerEmail: z.string().trim().email().max(320),
+    notes: z.string().max(1000).optional(),
     items: z.array(z.object({
-      productId: z.number().int(),
-      quantity: z.number().positive(),
-    })).min(1),
+      productId: z.number().int().positive().max(2147483647),
+      quantity: z.number().int().min(1).max(999),
+    })).min(1).max(100),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {

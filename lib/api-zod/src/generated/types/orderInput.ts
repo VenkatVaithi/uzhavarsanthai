@@ -8,10 +8,21 @@
 import type { OrderItemInput } from './orderItemInput';
 
 export interface OrderInput {
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
   buyerName: string;
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 320
+     */
   buyerEmail: string;
+  /** @maxLength 1000 */
   notes?: string;
+  /**
+     * @minItems 1
+     * @maxItems 100
+     */
   items: OrderItemInput[];
 }

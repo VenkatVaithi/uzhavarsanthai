@@ -9,10 +9,10 @@ import * as zod from 'zod';
 
 
 /**
- * @summary Get the hosted checkout configuration
+ * @summary Get pay-at-pickup checkout configuration
  */
 export const GetCommerceConfigResponse = zod.object({
-  "provider": zod.enum(['shopify']),
+  "provider": zod.enum(['pay_at_pickup']),
   "currencyCode": zod.enum(['USD']),
   "businessCountry": zod.enum(['IN']),
   "catalogReady": zod.boolean()
@@ -20,8 +20,9 @@ export const GetCommerceConfigResponse = zod.object({
 
 
 /**
- * Does not create a paid order or collect payment. Prices and stock are read from Shopify. Quantities are whole selling units.
- * @summary Create a Shopify cart and obtain its hosted checkout URL
+ * Online payments are disabled. Use POST /orders for pay-at-pickup orders.
+ * @deprecated
+ * @summary Retired hosted checkout
  */
 export const createShopifyCheckoutBodyEmailMax = 320;
 
@@ -42,11 +43,6 @@ export const CreateShopifyCheckoutBody = zod.object({
   "productId": zod.number().min(1).max(createShopifyCheckoutBodyItemsItemProductIdMax),
   "quantity": zod.number().min(1).max(createShopifyCheckoutBodyItemsItemQuantityMax)
 })).min(1).max(createShopifyCheckoutBodyItemsMax)
-})
-
-export const CreateShopifyCheckoutResponse = zod.object({
-  "checkoutUrl": zod.string().url(),
-  "currencyCode": zod.enum(['USD'])
 })
 
 
@@ -364,22 +360,71 @@ export const ListOrdersResponse = zod.array(ListOrdersResponseItem)
 
 
 /**
- * Local order creation is disabled. Use POST /commerce/checkout for Shopify hosted checkout. Historical orders remain readable.
- * @deprecated
- * @summary Retired local checkout
+ * Saves an unpaid pickup order using current catalog prices and availability. No online payment is collected.
+ * @summary Place an order and pay at pickup
  */
+export const createOrderBodyBuyerNameMax = 120;
 
+export const createOrderBodyBuyerEmailMax = 320;
+
+export const createOrderBodyNotesMax = 1000;
+
+export const createOrderBodyItemsItemProductIdMax = 2147483647;
+
+export const createOrderBodyItemsItemQuantityMax = 999;
+
+export const createOrderBodyItemsMax = 100;
 
 
 
 export const CreateOrderBody = zod.object({
-  "buyerName": zod.string().min(1),
-  "buyerEmail": zod.string().min(1),
-  "notes": zod.string().optional(),
+  "buyerName": zod.string().min(1).max(createOrderBodyBuyerNameMax),
+  "buyerEmail": zod.string().email().min(1).max(createOrderBodyBuyerEmailMax),
+  "notes": zod.string().max(createOrderBodyNotesMax).optional(),
   "items": zod.array(zod.object({
-  "productId": zod.number(),
-  "quantity": zod.number()
-}))
+  "productId": zod.number().min(1).max(createOrderBodyItemsItemProductIdMax),
+  "quantity": zod.number().min(1).max(createOrderBodyItemsItemQuantityMax)
+})).min(1).max(createOrderBodyItemsMax)
+})
+
+
+/**
+ * @summary Check freshly fetched administrator access to order recovery
+ */
+export const GetOrderRecoveryAccessResponse = zod.object({
+  "allowed": zod.boolean()
+})
+
+
+/**
+ * Administrator only using freshly fetched server-managed Clerk metadata.
+Returns current ownership and any immutable recovery audit, including
+evidence reference and operator identities. Never available to shoppers
+or farmers. No email search or bulk lookup. Responses must not be cached.
+
+ * @summary Restricted single-order ownership and recovery audit lookup
+ */
+export const getOrderOwnershipAuditPathIdMax = 2147483647;
+
+
+
+export const GetOrderOwnershipAuditParams = zod.object({
+  "id": zod.coerce.number().min(1).max(getOrderOwnershipAuditPathIdMax)
+})
+
+export const GetOrderOwnershipAuditResponse = zod.object({
+  "orderId": zod.number(),
+  "buyerUserId": zod.string().nullable(),
+  "recovery": zod.union([zod.object({
+  "id": zod.number(),
+  "orderId": zod.number(),
+  "buyerUserId": zod.string(),
+  "operatorUserId": zod.string(),
+  "operatorClerkId": zod.string(),
+  "verificationMethod": zod.enum(['receipt_verified', 'payment_record_verified']),
+  "evidenceReference": zod.string(),
+  "createdAt": zod.coerce.date()
+}),zod.null()])
 })
 
 

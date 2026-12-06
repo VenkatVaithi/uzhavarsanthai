@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { getAuth } from "@clerk/express";
 import { db, ordersTable, usersTable, orderOwnershipRecoveriesTable } from "@workspace/db";
 import { and, eq, isNull } from "drizzle-orm";
@@ -6,19 +6,64 @@ import {
   RecoverOrderOwnershipBody,
   RecoverOrderOwnershipParams,
   RecoverOrderOwnershipResponse,
+  GetOrderOwnershipAuditParams,
+  GetOrderOwnershipAuditResponse,
+  GetOrderRecoveryAccessResponse,
 } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/requireAuth";
 import { requireOrderManager } from "../middlewares/requireOrderManager";
 
 const router = Router();
 
-router.post("/orders/:id/ownership", requireAuth, requireOrderManager, async (req, res): Promise<void> => {
+const noStore: RequestHandler = (_req, res, next) => {
   res.setHeader("Cache-Control", "private, no-store");
+  next();
+};
+const requireAdministrator: RequestHandler = (req, res, next) => {
   // A farmer's order-management grant is not an ownership-recovery grant.
   if (req.orderManager?.role !== "admin") {
     res.status(403).json({ error: "Administrator access required" });
     return;
   }
+  next();
+};
+const recoveryAccess = [noStore, requireAuth, requireOrderManager, requireAdministrator];
+
+router.get("/support/order-recovery/access", ...recoveryAccess, async (_req, res): Promise<void> => {
+  res.json(GetOrderRecoveryAccessResponse.parse({ allowed: true }));
+});
+
+router.get("/orders/:id/ownership", ...recoveryAccess, async (req, res): Promise<void> => {
+  const params = GetOrderOwnershipAuditParams.extend({
+    id: GetOrderOwnershipAuditParams.shape.id.int(),
+  }).safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "Invalid order ID" });
+    return;
+  }
+  // Read ownership and its audit in one statement so conflicts aren't diagnosed
+  // against two different snapshots during a concurrent assignment.
+  const [record] = await db.select({
+    orderId: ordersTable.id,
+    buyerUserId: ordersTable.buyerUserId,
+    recovery: orderOwnershipRecoveriesTable,
+  }).from(ordersTable).leftJoin(
+    orderOwnershipRecoveriesTable,
+    eq(orderOwnershipRecoveriesTable.orderId, ordersTable.id),
+  ).where(eq(ordersTable.id, params.data.id));
+  if (!record) {
+    res.status(404).json({ error: "Order not found" });
+    return;
+  }
+  res.json(GetOrderOwnershipAuditResponse.parse({
+    ...record,
+    recovery: record.recovery ? {
+      ...record.recovery, createdAt: record.recovery.createdAt.toISOString(),
+    } : null,
+  }));
+});
+
+router.post("/orders/:id/ownership", ...recoveryAccess, async (req, res): Promise<void> => {
   const params = RecoverOrderOwnershipParams.extend({
     id: RecoverOrderOwnershipParams.shape.id.int(),
   }).safeParse(req.params);

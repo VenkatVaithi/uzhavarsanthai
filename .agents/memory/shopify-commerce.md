@@ -3,11 +3,19 @@ name: Shopify commerce requirements
 description: Merchant decisions for moving the farm market to hosted checkout.
 ---
 
-The user chose “Move checkout to Shopify,” “Use existing farm market products,” and “One market business account.” The market business is registered in India. The requested currencies are “USD, INR.” For the initial import, they explicitly chose “Keep existing USD prices” and “Unavailable until stock is entered.”
+The user no longer wants Shopify and chose “Order now, pay at pickup.” This supersedes their earlier Shopify checkout choice. The business is registered in India, and USD/INR were requested; existing USD prices must not be relabeled as INR.
 
 **Why:** These are the merchant's stated business requirements, not assumptions inferred from the original sample catalog.
 
-**How to apply:** Preserve historical local orders when integrating Shopify. Import with existing USD prices and zero tracked inventory; never reset established inventory on an import rerun. Do not assume selecting India authorizes relabeling dollar amounts as rupees, setting exchange rates, changing shipping rates, or activating a live payment provider. USD/INR acceptance depends on the merchant's actual Shopify and gateway configuration.
+**How to apply:** Keep local pickup checkout and historical order records. Do not reactivate Shopify or delete the external store as part of routine maintenance. Do not invent prices, stock, exchange rates, or a new payment provider.
+
+## Order email recipients
+
+The user requested customer order confirmations only, not market-team alerts.
+
+**Why:** The user selected “Customer confirmation only.”
+
+**How to apply:** Customer confirmations need a sender suitable for local pickup orders, since Shopify checkout is no longer used. Do not enable staff alerts or claim delivery before a sender is connected and tested.
 
 ## Inventory API compatibility
 

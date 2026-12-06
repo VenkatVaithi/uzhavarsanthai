@@ -61,6 +61,27 @@ const order = {
   createdAt: new Date("2026-01-01"),
 };
 
+describe("pickup order validation", () => {
+  it.each([0, -1, 1.5, 1000, "2"])("rejects invalid quantity %s without saving", async quantity => {
+    const response = await request(app).post("/api/orders").send({
+      buyerName: "Buyer", buyerEmail: "buyer@example.test",
+      items: [{ productId: 1, quantity }],
+    });
+    expect(response.status).toBe(400);
+    expect(fixtures.transaction).not.toHaveBeenCalled();
+  });
+  it.each([
+    { buyerName: "   ", buyerEmail: "buyer@example.test" },
+    { buyerName: "Buyer", buyerEmail: "not-an-email" },
+  ])("requires a name and valid contact email", async contact => {
+    const response = await request(app).post("/api/orders").send({
+      ...contact, items: [{ productId: 1, quantity: 1 }],
+    });
+    expect(response.status).toBe(400);
+    expect(fixtures.transaction).not.toHaveBeenCalled();
+  });
+});
+
 function selections(...results: unknown[][]) {
   for (const rows of results) {
     fixtures.select.mockImplementationOnce(() => {

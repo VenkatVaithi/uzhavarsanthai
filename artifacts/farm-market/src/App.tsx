@@ -22,6 +22,7 @@ import FarmerPortal from "./pages/farmer-portal";
 import Cart from "./pages/cart";
 import Orders from "./pages/orders";
 import OrderDetail from "./pages/order-detail";
+import OrderRecovery from "./pages/order-recovery";
 import NotFound from "@/pages/not-found";
 import { ClerkQueryClientCacheInvalidator } from "./components/clerk-query-cache-invalidator";
 
@@ -139,6 +140,7 @@ function Router() {
         <Route path="/cart" component={Cart} />
         <Route path="/orders" component={Orders} />
         <Route path="/orders/:id" component={OrderDetail} />
+        <Route path="/support/order-recovery" component={OrderRecovery} />
         <Route component={NotFound} />
       </Switch>
     </Layout>

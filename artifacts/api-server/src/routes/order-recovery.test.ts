@@ -7,6 +7,7 @@ const fixtures = vi.hoisted(() => ({
   getUser: vi.fn(), transaction: vi.fn(), select: vi.fn(), where: vi.fn(),
   update: vi.fn(), set: vi.fn(), updateWhere: vi.fn(), returning: vi.fn(),
   insert: vi.fn(), values: vi.fn(),
+  auditSelect: vi.fn(), auditWhere: vi.fn(),
 }));
 
 vi.mock("@clerk/express", () => ({
@@ -15,7 +16,7 @@ vi.mock("@clerk/express", () => ({
 }));
 vi.mock("@workspace/db", async () => ({
   ...await import("../../../../lib/db/src/schema"),
-  db: { transaction: fixtures.transaction },
+  db: { transaction: fixtures.transaction, select: fixtures.auditSelect },
 }));
 vi.mock("../middlewares/requireAuth", async (importOriginal) => {
   const original = await importOriginal<typeof import("../middlewares/requireAuth")>();
@@ -76,6 +77,89 @@ beforeEach(() => {
   fixtures.update.mockReturnValue({ set: fixtures.set });
   fixtures.values.mockReturnValue({ returning: async () => [audit] });
   fixtures.insert.mockReturnValue({ values: fixtures.values });
+  fixtures.auditSelect.mockReturnValue({
+    from: vi.fn().mockReturnValue({
+      leftJoin: vi.fn().mockReturnValue({ where: fixtures.auditWhere }),
+    }),
+  });
+  fixtures.auditWhere.mockResolvedValue([{ orderId: 42, buyerUserId: null, recovery: null }]);
+});
+
+describe("restricted support access and audit lookup", () => {
+  it.each(["/support/order-recovery/access", "/orders/42/ownership"])(
+    "requires authentication for %s", async path => {
+      const response = await request(app).get(`/api${path}`);
+      expect(response.status).toBe(401);
+      expect(response.headers["cache-control"]).toBe("private, no-store");
+      expect(fixtures.auditSelect).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([{}, { role: "buyer" }, { role: "farmer", farmerId: 1 }])(
+    "does not expose support or evidence to non-admin metadata %j", async publicMetadata => {
+      fixtures.getUser.mockResolvedValue({
+        id: "operator-clerk", emailAddresses: [], publicMetadata, unsafeMetadata: { role: "admin" },
+      });
+      for (const path of ["/support/order-recovery/access", "/orders/42/ownership"]) {
+        const response = await request(app).get(`/api${path}`)
+          .set("x-test-user", "operator-clerk").query({ role: "admin" });
+        expect(response.status).toBe(403);
+        expect(response.body).not.toHaveProperty("recovery");
+        expect(response.headers["cache-control"]).toBe("private, no-store");
+      }
+      expect(fixtures.auditSelect).not.toHaveBeenCalled();
+    },
+  );
+
+  it("confirms current administrator access without reading orders", async () => {
+    const response = await request(app).get("/api/support/order-recovery/access")
+      .set("x-test-user", "operator-clerk");
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ allowed: true });
+    expect(fixtures.auditSelect).not.toHaveBeenCalled();
+  });
+
+  it("honors revoked grants before audit lookup", async () => {
+    fixtures.getUser.mockResolvedValueOnce({
+      id: "operator-clerk", emailAddresses: [], publicMetadata: { role: "admin" },
+    }).mockResolvedValueOnce({ publicMetadata: {} });
+    const response = await request(app).get("/api/orders/42/ownership")
+      .set("x-test-user", "operator-clerk");
+    expect(response.status).toBe(403);
+    expect(fixtures.auditSelect).not.toHaveBeenCalled();
+  });
+
+  it.each(["0", "-1", "1.5", "invalid", "2147483648"])(
+    "rejects invalid audit ID %s", async id => {
+      expect((await request(app).get(`/api/orders/${id}/ownership`)
+        .set("x-test-user", "operator-clerk")).status).toBe(400);
+      expect(fixtures.auditSelect).not.toHaveBeenCalled();
+    },
+  );
+
+  it("distinguishes missing orders from orders without a recovery", async () => {
+    fixtures.auditWhere.mockResolvedValueOnce([]);
+    expect((await request(app).get("/api/orders/42/ownership")
+      .set("x-test-user", "operator-clerk")).status).toBe(404);
+    const response = await request(app).get("/api/orders/42/ownership")
+      .set("x-test-user", "operator-clerk");
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ orderId: 42, buyerUserId: null, recovery: null });
+  });
+
+  it.each(["buyer-local", null])("returns immutable evidence even after destination deletion: %s", async buyerUserId => {
+    fixtures.auditWhere.mockResolvedValue([{ orderId: 42, buyerUserId, recovery: audit }]);
+    const response = await request(app).get("/api/orders/42/ownership")
+      .set("x-test-user", "operator-clerk");
+    expect(response.status).toBe(200);
+    expect(response.headers["cache-control"]).toBe("private, no-store");
+    expect(response.body).toEqual({
+      orderId: 42, buyerUserId, recovery: { ...audit, createdAt: audit.createdAt.toISOString() },
+    });
+    expect(new PgDialect().sqlToQuery(fixtures.auditWhere.mock.calls[0][0]).params).toEqual([42]);
+    expect(fixtures.update).not.toHaveBeenCalled();
+    expect(fixtures.transaction).not.toHaveBeenCalled();
+  });
 });
 
 describe("verified operator order recovery", () => {

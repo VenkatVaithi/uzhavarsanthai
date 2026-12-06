@@ -118,11 +118,10 @@ export default function Orders() {
           Your Orders
         </h1>
         <p className="text-muted-foreground">
-          Hi {displayName} — here are your historical market orders.
+          Hi {displayName} — here are your market orders.
         </p>
         <p className="text-sm text-muted-foreground mt-3 rounded-xl bg-muted p-4">
-          New purchases are processed by Shopify and do not appear in this historical list.
-          Use the receipt and order-status link Shopify sends after checkout to track those purchases.
+          Orders placed while logged in appear here. New orders are payable at pickup; no online payment is collected.
         </p>
       </div>
 
@@ -147,11 +146,10 @@ export default function Orders() {
             </div>
           </div>
           <h3 className="text-xl font-serif font-bold text-foreground mb-3">
-            No historical orders
+            No orders yet
           </h3>
           <p className="text-muted-foreground mb-8 max-w-sm mx-auto">
-            Earlier market orders appear here. For new Shopify purchases, use
-            the order-status link in your Shopify receipt.
+            Your market orders will appear here when you order while logged in.
           </p>
           <Button asChild className="rounded-full px-8">
             <Link href="/products">

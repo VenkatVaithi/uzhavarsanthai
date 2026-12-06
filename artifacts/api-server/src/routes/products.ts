@@ -6,7 +6,6 @@ import { z } from "zod";
 import { requireAuth } from "../middlewares/requireAuth";
 import { authorizeFarm, productWriteScope, requireFarmWriter } from "../middlewares/requireFarmWriter";
 import { isOrderHistoryConflict } from "../lib/catalog-deletion";
-import { hydrateShopifyProducts } from "../lib/shopify-commerce";
 
 const router = Router();
 
@@ -74,11 +73,7 @@ async function getProductsWithJoins(filters: {
 
 router.get("/products/featured", async (req, res): Promise<void> => {
   const rows = await getProductsWithJoins({ featuredOnly: true });
-  try {
-    res.json((await hydrateShopifyProducts(rows)).map(formatProduct));
-  } catch {
-    res.status(503).json({ error: "Shopify catalog is temporarily unavailable." });
-  }
+  res.json(rows.map(formatProduct));
 });
 
 router.get("/products", async (req, res): Promise<void> => {
@@ -86,12 +81,7 @@ router.get("/products", async (req, res): Promise<void> => {
   const farmerId = req.query.farmerId ? Number(req.query.farmerId) : null;
   const search = req.query.search ? String(req.query.search) : null;
   const rows = await getProductsWithJoins({ categoryId, farmerId, search });
-  try {
-    const products = await hydrateShopifyProducts(rows);
-    res.json(products.filter(p => !search || p.name.toLowerCase().includes(search.toLowerCase())).map(formatProduct));
-  } catch {
-    res.status(503).json({ error: "Shopify catalog is temporarily unavailable." });
-  }
+  res.json(rows.filter(p => !search || p.name.toLowerCase().includes(search.toLowerCase())).map(formatProduct));
 });
 
 router.post("/products", requireAuth, requireFarmWriter, async (req, res): Promise<void> => {
@@ -148,16 +138,7 @@ router.get("/products/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Product not found" });
     return;
   }
-  try {
-    const [product] = await hydrateShopifyProducts(rows);
-    if (!product) {
-      res.status(404).json({ error: "Product is not available in the Shopify catalog." });
-      return;
-    }
-    res.json(formatProduct(product));
-  } catch {
-    res.status(503).json({ error: "Shopify catalog is temporarily unavailable." });
-  }
+  res.json(formatProduct(rows[0]));
 });
 
 router.patch("/products/:id", requireAuth, requireFarmWriter, async (req, res): Promise<void> => {

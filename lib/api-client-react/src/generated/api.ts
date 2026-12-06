@@ -28,13 +28,14 @@ import type {
   Farmer,
   FarmerInput,
   FarmerUpdate,
+  GetOrderRecoveryAccess200,
   HealthStatus,
-  HostedCheckout,
   HostedCheckoutInput,
   ListProductsParams,
   MarketStats,
   Order,
   OrderInput,
+  OrderOwnershipAudit,
   OrderOwnershipRecovery,
   OrderOwnershipRecoveryInput,
   OrderStatusUpdate,
@@ -64,7 +65,7 @@ export const getGetCommerceConfigUrl = () => {
 }
 
 /**
- * @summary Get the hosted checkout configuration
+ * @summary Get pay-at-pickup checkout configuration
  */
 export const getCommerceConfig = async ( options?: RequestInit): Promise<CommerceConfig> => {
 
@@ -111,7 +112,7 @@ export type GetCommerceConfigQueryError = ErrorType<unknown>
 
 
 /**
- * @summary Get the hosted checkout configuration
+ * @summary Get pay-at-pickup checkout configuration
  */
 
 export function useGetCommerceConfig<TData = Awaited<ReturnType<typeof getCommerceConfig>>, TError = ErrorType<unknown>>(
@@ -141,12 +142,13 @@ export const getCreateShopifyCheckoutUrl = () => {
 }
 
 /**
- * Does not create a paid order or collect payment. Prices and stock are read from Shopify. Quantities are whole selling units.
- * @summary Create a Shopify cart and obtain its hosted checkout URL
+ * Online payments are disabled. Use POST /orders for pay-at-pickup orders.
+ * @deprecated
+ * @summary Retired hosted checkout
  */
-export const createShopifyCheckout = async (hostedCheckoutInput: HostedCheckoutInput, options?: RequestInit): Promise<HostedCheckout> => {
+export const createShopifyCheckout = async (hostedCheckoutInput: HostedCheckoutInput, options?: RequestInit): Promise<unknown> => {
 
-  return customFetch<HostedCheckout>(getCreateShopifyCheckoutUrl(),
+  return customFetch<unknown>(getCreateShopifyCheckoutUrl(),
   {
     ...options,
     method: 'POST',
@@ -159,7 +161,7 @@ export const createShopifyCheckout = async (hostedCheckoutInput: HostedCheckoutI
 
 
 
-export const getCreateShopifyCheckoutMutationOptions = <TError = ErrorType<void>,
+export const getCreateShopifyCheckoutMutationOptions = <TError = ErrorType<ErrorEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createShopifyCheckout>>, TError,{data: BodyType<HostedCheckoutInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createShopifyCheckout>>, TError,{data: BodyType<HostedCheckoutInput>}, TContext> => {
 
@@ -188,12 +190,13 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateShopifyCheckoutMutationResult = NonNullable<Awaited<ReturnType<typeof createShopifyCheckout>>>
     export type CreateShopifyCheckoutMutationBody = BodyType<HostedCheckoutInput>
-    export type CreateShopifyCheckoutMutationError = ErrorType<void>
+    export type CreateShopifyCheckoutMutationError = ErrorType<ErrorEnvelope>
 
     /**
- * @summary Create a Shopify cart and obtain its hosted checkout URL
+ * @deprecated
+ * @summary Retired hosted checkout
  */
-export const useCreateShopifyCheckout = <TError = ErrorType<void>,
+export const useCreateShopifyCheckout = <TError = ErrorType<ErrorEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createShopifyCheckout>>, TError,{data: BodyType<HostedCheckoutInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createShopifyCheckout>>,
@@ -1495,13 +1498,12 @@ export const getCreateOrderUrl = () => {
 }
 
 /**
- * Local order creation is disabled. Use POST /commerce/checkout for Shopify hosted checkout. Historical orders remain readable.
- * @deprecated
- * @summary Retired local checkout
+ * Saves an unpaid pickup order using current catalog prices and availability. No online payment is collected.
+ * @summary Place an order and pay at pickup
  */
-export const createOrder = async (orderInput: OrderInput, options?: RequestInit): Promise<unknown> => {
+export const createOrder = async (orderInput: OrderInput, options?: RequestInit): Promise<Order> => {
 
-  return customFetch<unknown>(getCreateOrderUrl(),
+  return customFetch<Order>(getCreateOrderUrl(),
   {
     ...options,
     method: 'POST',
@@ -1546,8 +1548,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type CreateOrderMutationError = ErrorType<ErrorEnvelope>
 
     /**
- * @deprecated
- * @summary Retired local checkout
+ * @summary Place an order and pay at pickup
  */
 export const useCreateOrder = <TError = ErrorType<ErrorEnvelope>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createOrder>>, TError,{data: BodyType<OrderInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -1559,6 +1560,165 @@ export const useCreateOrder = <TError = ErrorType<ErrorEnvelope>,
       > => {
       return useMutation(getCreateOrderMutationOptions(options));
     }
+
+export const getGetOrderRecoveryAccessUrl = () => {
+
+
+
+
+  return `/api/support/order-recovery/access`
+}
+
+/**
+ * @summary Check freshly fetched administrator access to order recovery
+ */
+export const getOrderRecoveryAccess = async ( options?: RequestInit): Promise<GetOrderRecoveryAccess200> => {
+
+  return customFetch<GetOrderRecoveryAccess200>(getGetOrderRecoveryAccessUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOrderRecoveryAccessQueryKey = () => {
+    return [
+    `/api/support/order-recovery/access`
+    ] as const;
+    }
+
+
+export const getGetOrderRecoveryAccessQueryOptions = <TData = Awaited<ReturnType<typeof getOrderRecoveryAccess>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOrderRecoveryAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOrderRecoveryAccessQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrderRecoveryAccess>>> = ({ signal }) => getOrderRecoveryAccess({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOrderRecoveryAccess>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOrderRecoveryAccessQueryResult = NonNullable<Awaited<ReturnType<typeof getOrderRecoveryAccess>>>
+export type GetOrderRecoveryAccessQueryError = ErrorType<void>
+
+
+/**
+ * @summary Check freshly fetched administrator access to order recovery
+ */
+
+export function useGetOrderRecoveryAccess<TData = Awaited<ReturnType<typeof getOrderRecoveryAccess>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOrderRecoveryAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOrderRecoveryAccessQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
+
+export const getGetOrderOwnershipAuditUrl = (id: number,) => {
+
+
+
+
+  return `/api/orders/${id}/ownership`
+}
+
+/**
+ * Administrator only using freshly fetched server-managed Clerk metadata.
+Returns current ownership and any immutable recovery audit, including
+evidence reference and operator identities. Never available to shoppers
+or farmers. No email search or bulk lookup. Responses must not be cached.
+
+ * @summary Restricted single-order ownership and recovery audit lookup
+ */
+export const getOrderOwnershipAudit = async (id: number, options?: RequestInit): Promise<OrderOwnershipAudit> => {
+
+  return customFetch<OrderOwnershipAudit>(getGetOrderOwnershipAuditUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetOrderOwnershipAuditQueryKey = (id: number,) => {
+    return [
+    `/api/orders/${id}/ownership`
+    ] as const;
+    }
+
+
+export const getGetOrderOwnershipAuditQueryOptions = <TData = Awaited<ReturnType<typeof getOrderOwnershipAudit>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOrderOwnershipAudit>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetOrderOwnershipAuditQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrderOwnershipAudit>>> = ({ signal }) => getOrderOwnershipAudit(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: !!(id), ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getOrderOwnershipAudit>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetOrderOwnershipAuditQueryResult = NonNullable<Awaited<ReturnType<typeof getOrderOwnershipAudit>>>
+export type GetOrderOwnershipAuditQueryError = ErrorType<void>
+
+
+/**
+ * @summary Restricted single-order ownership and recovery audit lookup
+ */
+
+export function useGetOrderOwnershipAudit<TData = Awaited<ReturnType<typeof getOrderOwnershipAudit>>, TError = ErrorType<void>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOrderOwnershipAudit>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOrderOwnershipAuditQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+
+
+
+
+
 
 export const getRecoverOrderOwnershipUrl = (id: number,) => {
 

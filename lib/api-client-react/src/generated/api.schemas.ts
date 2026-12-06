@@ -9,7 +9,7 @@ export type CommerceConfigProvider = typeof CommerceConfigProvider[keyof typeof 
 
 
 export const CommerceConfigProvider = {
-  shopify: 'shopify',
+  pay_at_pickup: 'pay_at_pickup',
 } as const;
 
 export type CommerceConfigCurrencyCode = typeof CommerceConfigCurrencyCode[keyof typeof CommerceConfigCurrencyCode];
@@ -215,17 +215,62 @@ export interface Order {
 }
 
 export interface OrderItemInput {
+  /**
+     * @minimum 1
+     * @maximum 2147483647
+     */
   productId: number;
+  /**
+     * @minimum 1
+     * @maximum 999
+     */
   quantity: number;
 }
 
 export interface OrderInput {
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
   buyerName: string;
-  /** @minLength 1 */
+  /**
+     * @minLength 1
+     * @maxLength 320
+     */
   buyerEmail: string;
+  /** @maxLength 1000 */
   notes?: string;
+  /**
+     * @minItems 1
+     * @maxItems 100
+     */
   items: OrderItemInput[];
+}
+
+export type OrderOwnershipRecoveryVerificationMethod = typeof OrderOwnershipRecoveryVerificationMethod[keyof typeof OrderOwnershipRecoveryVerificationMethod];
+
+
+export const OrderOwnershipRecoveryVerificationMethod = {
+  receipt_verified: 'receipt_verified',
+  payment_record_verified: 'payment_record_verified',
+} as const;
+
+export interface OrderOwnershipRecovery {
+  id: number;
+  orderId: number;
+  buyerUserId: string;
+  operatorUserId: string;
+  operatorClerkId: string;
+  verificationMethod: OrderOwnershipRecoveryVerificationMethod;
+  evidenceReference: string;
+  createdAt: string;
+}
+
+export interface OrderOwnershipAudit {
+  orderId: number;
+  /** @nullable */
+  buyerUserId: string | null;
+  recovery: OrderOwnershipRecovery | null;
 }
 
 export type OrderOwnershipRecoveryInputVerificationMethod = typeof OrderOwnershipRecoveryInputVerificationMethod[keyof typeof OrderOwnershipRecoveryInputVerificationMethod];
@@ -251,25 +296,6 @@ export interface OrderOwnershipRecoveryInput {
      * @pattern ^[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}$
      */
   evidenceReference: string;
-}
-
-export type OrderOwnershipRecoveryVerificationMethod = typeof OrderOwnershipRecoveryVerificationMethod[keyof typeof OrderOwnershipRecoveryVerificationMethod];
-
-
-export const OrderOwnershipRecoveryVerificationMethod = {
-  receipt_verified: 'receipt_verified',
-  payment_record_verified: 'payment_record_verified',
-} as const;
-
-export interface OrderOwnershipRecovery {
-  id: number;
-  orderId: number;
-  buyerUserId: string;
-  operatorUserId: string;
-  operatorClerkId: string;
-  verificationMethod: OrderOwnershipRecoveryVerificationMethod;
-  evidenceReference: string;
-  createdAt: string;
 }
 
 export interface OrderStatusUpdate {
@@ -300,5 +326,9 @@ farmerId?: number | null;
  * @nullable
  */
 search?: string | null;
+};
+
+export type GetOrderRecoveryAccess200 = {
+  allowed: boolean;
 };
 

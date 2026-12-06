@@ -30,7 +30,7 @@ export default function Products() {
     <div className="container mx-auto px-4 py-12">
       <div className="mb-10">
         <h1 className="text-4xl font-serif font-bold text-foreground mb-2">The Market</h1>
-        <p className="text-muted-foreground">Fresh from local farms, delivered to your door.</p>
+        <p className="text-muted-foreground">Fresh from local farms. Order online and pay at pickup.</p>
       </div>
 
       {/* Filters */}
@@ -101,7 +101,7 @@ export default function Products() {
         </div>
       ) : isError ? (
         <div role="alert" className="text-center py-16 rounded-xl border border-border">
-          <p className="text-muted-foreground mb-4">We couldn&apos;t load current Shopify prices and availability.</p>
+          <p className="text-muted-foreground mb-4">We couldn&apos;t load current prices and availability.</p>
           <Button variant="outline" onClick={() => void refetch()}>Try again</Button>
         </div>
       ) : products?.length === 0 ? (

@@ -123,7 +123,7 @@ export default function Home() {
             </div>
           ) : productsError ? (
             <div role="alert" className="rounded-xl border border-border p-6 text-center">
-              <p className="mb-4">We couldn't load current Shopify products. Please try again.</p>
+              <p className="mb-4">We couldn't load current products. Please try again.</p>
               <Button variant="outline" onClick={() => retryProducts()}>Retry products</Button>
             </div>
           ) : (
