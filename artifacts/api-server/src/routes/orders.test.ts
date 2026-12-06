@@ -2,6 +2,7 @@ import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
+import { orderCheckoutAttemptsTable } from "@workspace/db";
 
 const fixtures = vi.hoisted(() => ({
   getUser: vi.fn(),
@@ -81,6 +82,12 @@ describe("pickup order validation", () => {
     expect(fixtures.transaction).not.toHaveBeenCalled();
   });
 });
+const checkoutAttemptKey = "02ed187a-4d33-43dd-a668-91d24b6221c4";
+const transaction = () => ({
+  insert: fixtures.txInsert,
+  select: fixtures.select,
+  update: () => ({ set: () => ({ where: async () => undefined }) }),
+});
 
 function selections(...results: unknown[][]) {
   for (const rows of results) {
@@ -109,11 +116,13 @@ beforeEach(() => {
   }));
   fixtures.where.mockReset();
   fixtures.insert.mockReset().mockReturnValue({ values: fixtures.values });
-  fixtures.txInsert.mockReset().mockReturnValue({ values: fixtures.values });
-  fixtures.transaction.mockReset().mockImplementation(async callback => callback({
-    insert: fixtures.txInsert,
+  fixtures.txInsert.mockReset().mockImplementation(table => table === orderCheckoutAttemptsTable
+    ? { values: () => ({ onConflictDoNothing: () => ({ returning: async () => [{ scope: "guest" }] }) }) }
+    : { values: fixtures.values });
+  fixtures.transaction.mockReset().mockImplementation(async callback => callback(transaction()));
+  fixtures.values.mockReset().mockImplementation(value => ({
+    returning: async () => Array.isArray(value) ? value : [order],
   }));
-  fixtures.values.mockReset().mockReturnValue({ returning: async () => [order] });
   fixtures.returning.mockReset().mockResolvedValue([order]);
   fixtures.updateWhere.mockReset().mockReturnValue({ returning: fixtures.returning });
   fixtures.set.mockReset().mockReturnValue({ where: fixtures.updateWhere });
@@ -327,23 +336,25 @@ describe("shopper order ownership", () => {
   });
 
   it.each([null, "user_fixture"])("assigns checkout ownership from the session (%s), not input", async userId => {
-    selections([{ id: 1, price: "12.00", inStock: true }], [order], []);
+    selections([{ id: 1, name: "Apples", unit: "kg", price: "12.00", inStock: true }], [order], []);
     let req = request(app).post("/api/orders");
     if (userId) req = req.set("x-test-user", userId);
     const response = await req.send({
+      checkoutAttemptKey,
       buyerName: "Buyer", buyerEmail: "any-contact@example.test", buyerUserId: "victim",
       items: [{ productId: 1, quantity: 1 }],
     });
     expect(response.status).toBe(201);
     expect(fixtures.values.mock.calls[0][0]).toMatchObject({ buyerUserId: userId });
     expect(fixtures.transaction).toHaveBeenCalledOnce();
-    expect(fixtures.txInsert).toHaveBeenCalledTimes(2);
+    expect(fixtures.txInsert).toHaveBeenCalledTimes(3);
     expect(fixtures.insert).not.toHaveBeenCalled();
   });
 });
 
 describe("atomic checkout failures", () => {
   const input = {
+    checkoutAttemptKey,
     buyerName: "Buyer", buyerEmail: "any-contact@example.test", buyerUserId: "victim",
     items: [{ productId: 1, quantity: 1 }],
   };
@@ -359,7 +370,7 @@ describe("atomic checkout failures", () => {
     expect(response.body).toEqual({ error: "Internal server error" });
     expect(fixtures.transaction).toHaveBeenCalledOnce();
     expect(fixtures.values.mock.calls[0][0]).toMatchObject({ buyerUserId: userId });
-    expect(fixtures.txInsert).toHaveBeenCalledTimes(2);
+    expect(fixtures.txInsert).toHaveBeenCalledTimes(3);
     expect(fixtures.insert).not.toHaveBeenCalled();
     // Receipt reads must not happen after a failed write.
     expect(fixtures.select).toHaveBeenCalledOnce();
@@ -368,7 +379,7 @@ describe("atomic checkout failures", () => {
   it("does not return a receipt when the transaction fails to commit", async () => {
     selections([{ id: 1, price: "12.00", inStock: true }]);
     fixtures.transaction.mockImplementationOnce(async callback => {
-      await callback({ insert: fixtures.txInsert });
+      await callback(transaction());
       throw new Error("Injected commit failure");
     });
     const response = await request(app).post("/api/orders").send(input);
@@ -390,19 +401,22 @@ describe("checkout availability", () => {
         [{ productId: 1, quantity: 1 }, { productId: 2, quantity: 1 }],
         [{ productId: 2, quantity: 1 }, { productId: 1, quantity: 1 }],
       ]) {
+        fixtures.transaction.mockClear();
+        fixtures.txInsert.mockClear();
         selections([available, unavailable]);
         let req = request(app).post("/api/orders");
         if (userId) req = req.set("x-test-user", userId);
         const response = await req.send({
+          checkoutAttemptKey,
           buyerName: "Buyer", buyerEmail: "buyer@example.test", items,
         });
         expect(response.status).toBe(409);
         expect(response.body).toEqual({
           error: "Honey is out of stock. Go back to your cart and remove it before placing your order.",
         });
-        expect(fixtures.transaction).not.toHaveBeenCalled();
+        expect(fixtures.transaction).toHaveBeenCalledOnce();
         expect(fixtures.insert).not.toHaveBeenCalled();
-        expect(fixtures.txInsert).not.toHaveBeenCalled();
+        expect(fixtures.txInsert).toHaveBeenCalledOnce();
         expect(fixtures.values).not.toHaveBeenCalled();
       }
     },
@@ -411,14 +425,40 @@ describe("checkout availability", () => {
   it("still rejects missing products without any order writes", async () => {
     selections([available]);
     const response = await request(app).post("/api/orders").send({
+      checkoutAttemptKey,
       buyerName: "Buyer", buyerEmail: "buyer@example.test",
       items: [{ productId: 1, quantity: 1 }, { productId: 999, quantity: 1 }],
     });
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: "Product 999 not found" });
-    expect(fixtures.transaction).not.toHaveBeenCalled();
+    expect(fixtures.transaction).toHaveBeenCalledOnce();
     expect(fixtures.insert).not.toHaveBeenCalled();
-    expect(fixtures.txInsert).not.toHaveBeenCalled();
+    expect(fixtures.txInsert).toHaveBeenCalledOnce();
     expect(fixtures.values).not.toHaveBeenCalled();
+  });
+});
+
+describe("legacy checkout attempt validation", () => {
+  it.each([undefined, "", "guessable-key", "02ed187a-4d33-13dd-a668-91d24b6221c4", "02ed187a-4d33-43dd-a668-91d24b6221c4-extra"])(
+    "rejects missing or malformed attempt keys: %s", async key => {
+      const response = await request(app).post("/api/orders").send({
+        checkoutAttemptKey: key, buyerName: "Buyer", buyerEmail: "contact@example.test",
+        items: [{ productId: 1, quantity: 1 }],
+      });
+      expect(response.status).toBe(400);
+      expect(response.headers["cache-control"]).toBe("private, no-store");
+      expect(fixtures.transaction).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [], [{ productId: 1.5, quantity: 1 }],
+    [{ productId: 1, quantity: 0 }], [{ productId: 1, quantity: -1 }],
+  ].map(items => ({ items })))("retains legacy item validation: $items", async ({ items }) => {
+    const response = await request(app).post("/api/orders").send({
+      checkoutAttemptKey, buyerName: "Buyer", buyerEmail: "contact@example.test", items,
+    });
+    expect(response.status).toBe(400);
+    expect(fixtures.transaction).not.toHaveBeenCalled();
   });
 });

@@ -1,14 +1,15 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { ordersTable, orderItemsTable, productsTable } from "@workspace/db";
-import { and, eq, inArray } from "drizzle-orm";
-import { UpdateOrderStatusBody } from "@workspace/api-zod";
 import { z } from "zod";
+import { and, eq } from "drizzle-orm";
+import { CreateOrderBody, UpdateOrderStatusBody } from "@workspace/api-zod";
 import { requireAuth } from "../middlewares/requireAuth";
 import { requireOrderManager } from "../middlewares/requireOrderManager";
 import { getAuth } from "@clerk/express";
 import { canTransitionFulfillment } from "../lib/fulfillment";
 import orderRecoveryRouter from "./order-recovery";
+import { CheckoutError, createLocalOrder } from "../lib/order-checkout";
 
 const router = Router();
 router.use(orderRecoveryRouter);
@@ -58,14 +59,14 @@ router.get("/orders", requireAuth, async (req, res): Promise<void> => {
 
 // Keep guest checkout, but bind signed-in purchases only to the resolved account.
 router.post("/orders", async (req, res, next): Promise<void> => {
+  res.setHeader("Cache-Control", "private, no-store");
   if (getAuth(req).userId) {
     await requireAuth(req, res, next);
     return;
   }
   next();
 }, async (req, res): Promise<void> => {
-  res.setHeader("Cache-Control", "private, no-store");
-  const schema = z.object({
+  const schema = CreateOrderBody.extend({
     buyerName: z.string().trim().min(1).max(120),
     buyerEmail: z.string().trim().email().max(320),
     notes: z.string().max(1000).optional(),
@@ -80,54 +81,13 @@ router.post("/orders", async (req, res, next): Promise<void> => {
     return;
   }
 
-  const productIds = parsed.data.items.map(i => i.productId);
-  const products = await db
-    .select()
-    .from(productsTable)
-    .where(inArray(productsTable.id, productIds));
-  const productMap = new Map(products.map(p => [p.id, p]));
-
-  let total = 0;
-  for (const item of parsed.data.items) {
-    const product = productMap.get(item.productId);
-    if (!product) {
-      res.status(400).json({ error: `Product ${item.productId} not found` });
-      return;
-    }
-    if (!product.inStock) {
-      res.status(409).json({
-        error: `${product.name} is out of stock. Go back to your cart and remove it before placing your order.`,
-      });
-      return;
-    }
-    total += parseFloat(product.price) * item.quantity;
+  try {
+    const result = await createLocalOrder(parsed.data, req.dbUser?.id ?? null);
+    res.status(201).json(result);
+  } catch (error) {
+    if (!(error instanceof CheckoutError)) throw error;
+    res.status(error.status).json({ error: error.message });
   }
-
-  // Never commit an order without its items. Let write/commit errors propagate
-  // so a failed transaction cannot produce a success receipt.
-  const order = await db.transaction(async tx => {
-    const [created] = await tx.insert(ordersTable).values({
-      buyerName: parsed.data.buyerName,
-      buyerEmail: parsed.data.buyerEmail,
-      buyerUserId: req.dbUser?.id ?? null,
-      notes: parsed.data.notes,
-      totalAmount: String(total.toFixed(2)),
-      status: "pending",
-    }).returning();
-
-    await tx.insert(orderItemsTable).values(
-      parsed.data.items.map(item => ({
-        orderId: created.id,
-        productId: item.productId,
-        quantity: String(item.quantity),
-        priceAtOrder: productMap.get(item.productId)!.price,
-      }))
-    );
-    return created;
-  });
-
-  const result = await getOrderWithItems(order.id);
-  res.status(201).json(result);
 });
 
 router.get("/orders/:id", requireAuth, async (req, res): Promise<void> => {

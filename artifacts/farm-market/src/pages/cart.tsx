@@ -1,19 +1,37 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@clerk/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { ApiError, useCreateOrder, useListProducts, getListProductsQueryKey, type Order } from "@workspace/api-client-react";
+import { ApiError, useCreateOrder, useListProducts, getListProductsQueryKey, getListOrdersQueryKey, type Order } from "@workspace/api-client-react";
 import { Trash2, Minus, Plus, ShoppingBag, ArrowRight, ArrowLeft, Sprout, ShieldCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useCart } from "../context/cart";
 import { trackEvent } from "../lib/analytics";
+import { CheckoutRecoveryError, finishCheckoutAttempt, hasSavedCheckoutAttempt, prepareCheckoutAttempt } from "../lib/checkout-attempt";
 
 function checkoutError(error: unknown) {
   if (error instanceof ApiError && error.data && typeof error.data === "object"
       && "error" in error.data && typeof error.data.error === "string") return error.data.error;
-  return "We couldn't place your order. Your cart has been kept. Please try again.";
+  return "We couldn't confirm your order. Your cart has been kept. Retry with the same details to recover the original receipt.";
 }
 
 export default function Cart() {
+  const { isLoaded, userId } = useAuth();
+  if (!isLoaded) return <p className="container mx-auto p-8">Loading checkout…</p>;
+  // Reset form/receipt state on account changes; never replay another buyer's
+  // capability or display an earlier account's receipt.
+  return <CartCheckout key={userId ?? "guest"} scope={userId ? `buyer:${userId}` : "guest"} />;
+}
+
+function CartCheckout({ scope }: { scope: string }) {
+  const queryClient = useQueryClient();
+  const inFlight = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const { items, removeItem, updateQuantity, clearCart } = useCart();
   const { data: products, isLoading, isFetching, isError, refetch } = useListProducts(undefined, {
     query: { queryKey: getListProductsQueryKey(), staleTime: 0, refetchOnMount: "always", refetchInterval: 30_000, retry: false },
@@ -25,6 +43,10 @@ export default function Cart() {
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
+  const [hasSavedAttempt, setHasSavedAttempt] = useState(() => {
+    try { return hasSavedCheckoutAttempt(scope); }
+    catch { return true; } // Submission reports storage failures without sending.
+  });
   // Saved cart snapshots never determine price or availability at checkout.
   const lines = items.map(item => ({
     ...item, current: products?.find(p => p.id === item.product.id),
@@ -36,27 +58,42 @@ export default function Cart() {
 
   const handleCheckout = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (inFlight.current) return;
     setError("");
-    if (!ready) {
-      setError("Please remove unavailable items or correct their quantities before checkout.");
-      return;
-    }
+    inFlight.current = true;
     try {
-      const result = await checkout.mutateAsync({ data: {
+      const purchase = {
         buyerName: name.trim(),
         buyerEmail: email.trim(),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
         items: items.map(i => ({ productId: i.product.id, quantity: i.quantity })),
-      } });
+      };
+      const attempt = await prepareCheckoutAttempt(scope, purchase, ready);
+      if (!mounted.current) return;
+      setHasSavedAttempt(true);
+      const result = await checkout.mutateAsync({ data: { ...purchase, checkoutAttemptKey: attempt.key } });
+      if (!mounted.current) return;
       setPlacedOrder(result);
       clearCart();
+      // Clear the persisted cart before releasing the key, including when the
+      // page closes before the cart provider's effect has run.
+      try {
+        localStorage.setItem("farm-market-cart", "[]");
+        finishCheckoutAttempt(scope, attempt.fingerprint);
+      } catch {
+        setError("Your order was saved, but browser recovery data could not be cleared. Keep this receipt and check it before placing the same order again.");
+      }
+      void queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
       trackEvent("order_placed", {
         order_id: result.id, total_amount: result.totalAmount,
         item_count: result.items.length, payment_method: "pay_at_pickup",
       });
     } catch (cause) {
-      setError(checkoutError(cause));
+      if (!mounted.current) return;
+      setError(cause instanceof CheckoutRecoveryError ? cause.message : checkoutError(cause));
       void refetch();
+    } finally {
+      inFlight.current = false;
     }
   };
 
@@ -77,6 +114,7 @@ export default function Cart() {
           ))}
         </ul>
         <p className="text-sm text-muted-foreground mb-6">Keep this order number. Automatic confirmation emails are not enabled.</p>
+        {error && <p role="alert" className="text-destructive text-sm mb-6">{error}</p>}
         <Button asChild className="mr-3"><Link href="/products">Continue shopping</Link></Button>
         <Button asChild variant="outline"><Link href="/orders">My orders</Link></Button>
         <p className="text-xs text-muted-foreground mt-4">Order history is available for purchases placed while logged in.</p>
@@ -145,7 +183,7 @@ export default function Cart() {
         <button disabled={checkout.isPending} onClick={clearCart} className="text-sm text-muted-foreground underline">Clear cart</button>
       </div>
       {step === "cart" ? (
-        <Button size="lg" disabled={!ready || isFetching} onClick={() => { setError(""); setStep("checkout"); }} className="w-full sm:w-auto rounded-full px-8 gap-2">
+        <Button size="lg" disabled={checkout.isPending || (!hasSavedAttempt && (!ready || isFetching))} onClick={() => { setError(""); setStep("checkout"); }} className="w-full sm:w-auto rounded-full px-8 gap-2">
           {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShoppingBag className="w-4 h-4" />}
           Continue to checkout <ArrowRight className="w-4 h-4" />
         </Button>
@@ -166,7 +204,7 @@ export default function Cart() {
           </div>
           <div className="flex gap-3">
             <Button type="button" variant="outline" disabled={checkout.isPending} onClick={() => { setError(""); setStep("cart"); }} className="rounded-full"><ArrowLeft className="w-4 h-4 mr-1" /> Back</Button>
-            <Button type="submit" disabled={!ready} className="flex-1 rounded-full gap-2">
+            <Button type="submit" disabled={checkout.isPending || (!ready && !hasSavedAttempt)} className="flex-1 rounded-full gap-2">
               {checkout.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
               {checkout.isPending ? "Placing order…" : "Place order — pay at pickup"}
             </Button>

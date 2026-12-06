@@ -443,7 +443,7 @@ paths:
       operationId: createOrder
       tags: [orders]
       summary: Place an order and pay at pickup
-      description: Saves an unpaid pickup order using current catalog prices and availability. No online payment is collected.
+      description: Saves an unpaid pickup order using current catalog prices and availability. No online payment is collected. Repeating an identical checkoutAttemptKey and request returns the original receipt, scoped to the authenticated buyer or guest attempt. Reusing an attempt for changed details returns 409.
       requestBody:
         required: true
         content:
@@ -464,7 +464,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
         "409":
-          description: An item is unavailable
+          description: An item is unavailable or the checkout attempt was used for different details
           content:
             application/json:
               schema:
@@ -943,8 +943,13 @@ components:
 
     OrderInput:
       type: object
-      required: [buyerName, buyerEmail, items]
+      required: [checkoutAttemptKey, buyerName, buyerEmail, items]
       properties:
+        checkoutAttemptKey:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$'
+          description: Client-generated random UUIDv4 for one checkout attempt. Reuse unchanged after interruptions; never reuse for a different purchase. Guest attempt keys are secret bearer capabilities.
         buyerName:
           type: string
           minLength: 1

@@ -1498,7 +1498,7 @@ export const getCreateOrderUrl = () => {
 }
 
 /**
- * Saves an unpaid pickup order using current catalog prices and availability. No online payment is collected.
+ * Saves an unpaid pickup order using current catalog prices and availability. No online payment is collected. Repeating an identical checkoutAttemptKey and request returns the original receipt, scoped to the authenticated buyer or guest attempt. Reusing an attempt for changed details returns 409.
  * @summary Place an order and pay at pickup
  */
 export const createOrder = async (orderInput: OrderInput, options?: RequestInit): Promise<Order> => {

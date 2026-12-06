@@ -3,3 +3,4 @@
 - [Clerk abuse-protection testing](clerk-abuse-testing.md) — verify the app’s proxy boundary, not retired local authentication limits or provider-owned thresholds.
 - [API codegen validation](api-codegen-validation.md) — Orval defaults omit non-200 response validators and do not enforce integer path IDs.
 - [Commerce requirements](shopify-commerce.md) — Shopify was superseded by pay-at-pickup; customer emails only; no invented prices, stock, or currency conversion.
+- [Checkout retry authorization](checkout-retry-authorization.md) — retry access follows the original attempt identity, not mutable order ownership.

@@ -360,9 +360,10 @@ export const ListOrdersResponse = zod.array(ListOrdersResponseItem)
 
 
 /**
- * Saves an unpaid pickup order using current catalog prices and availability. No online payment is collected.
+ * Saves an unpaid pickup order using current catalog prices and availability. No online payment is collected. Repeating an identical checkoutAttemptKey and request returns the original receipt, scoped to the authenticated buyer or guest attempt. Reusing an attempt for changed details returns 409.
  * @summary Place an order and pay at pickup
  */
+export const createOrderBodyCheckoutAttemptKeyRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
 export const createOrderBodyBuyerNameMax = 120;
 
 export const createOrderBodyBuyerEmailMax = 320;
@@ -378,6 +379,7 @@ export const createOrderBodyItemsMax = 100;
 
 
 export const CreateOrderBody = zod.object({
+  "checkoutAttemptKey": zod.string().uuid().regex(createOrderBodyCheckoutAttemptKeyRegExp).describe('Client-generated random UUIDv4 for one checkout attempt. Reuse unchanged after interruptions; never reuse for a different purchase. Guest attempt keys are secret bearer capabilities.'),
   "buyerName": zod.string().min(1).max(createOrderBodyBuyerNameMax),
   "buyerEmail": zod.string().email().min(1).max(createOrderBodyBuyerEmailMax),
   "notes": zod.string().max(createOrderBodyNotesMax).optional(),

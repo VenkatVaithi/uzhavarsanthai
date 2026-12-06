@@ -229,6 +229,11 @@ export interface OrderItemInput {
 
 export interface OrderInput {
   /**
+     * Client-generated random UUIDv4 for one checkout attempt. Reuse unchanged after interruptions; never reuse for a different purchase. Guest attempt keys are secret bearer capabilities.
+     * @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+     */
+  checkoutAttemptKey: string;
+  /**
      * @minLength 1
      * @maxLength 120
      */

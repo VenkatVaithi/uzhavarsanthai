@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, serial, text, numeric, integer, timestamp, varchar, index, check } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, numeric, integer, timestamp, varchar, index, check, jsonb, primaryKey } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 import { productsTable } from "./products";
@@ -28,6 +28,18 @@ export const orderItemsTable = pgTable("order_items", {
   quantity: numeric("quantity", { precision: 10, scale: 3 }).notNull(),
   priceAtOrder: numeric("price_at_order", { precision: 10, scale: 2 }).notNull(),
 });
+
+// Kept independently from mutable order ownership/status and live listings.
+// Guest keys are bearer capabilities; store only their hash, never the raw key.
+export const orderCheckoutAttemptsTable = pgTable("order_checkout_attempts", {
+  scope: text("scope").notNull(),
+  keyHash: text("key_hash").notNull(),
+  requestHash: text("request_hash").notNull(),
+  orderId: integer("order_id").references(() => ordersTable.id),
+  receipt: jsonb("receipt"),
+}, table => [
+  primaryKey({ columns: [table.scope, table.keyHash] }),
+]);
 
 export const insertOrderSchema = createInsertSchema(ordersTable).omit({ id: true, createdAt: true });
 export type InsertOrder = z.infer<typeof insertOrderSchema>;

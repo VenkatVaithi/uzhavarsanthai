@@ -161,11 +161,19 @@ describe.each(["", "/market"])("authentication routes with base %j", (base) => {
     expect(window.location.pathname).toBe(url("/"));
   });
 
-  it("returns signed-in visitors from home to their orders", async () => {
+  it("keeps signed-in visitors on the home page", () => {
     clerk.signedIn = true;
     open("/");
-    await screen.findByRole("heading", { name: "My orders" });
-    expect(window.location.pathname).toBe(url("/orders"));
+    expect(screen.getByRole("heading", { name: "Market home" })).toBeTruthy();
+    expect(window.location.pathname).toBe(url("/"));
+  });
+
+  it("opens home from navigation when signed in", async () => {
+    clerk.signedIn = true;
+    open("/orders");
+    fireEvent.click(screen.getByRole("link", { name: "Home" }));
+    await screen.findByRole("heading", { name: "Market home" });
+    expect(window.location.pathname).toBe(url("/"));
   });
 
   it("opens sign-in from desktop navigation", async () => {

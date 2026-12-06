@@ -106,6 +106,9 @@ _Populate as you build — explicit user instructions worth remembering across s
 - Only customer confirmation emails were requested, not staff alerts. No email sender is connected for local pickup orders; do not claim automatic emails are sent.
 - Old Shopify import helpers are inactive historical tooling. Do not run them or re-enable hosted checkout without an explicit request.
 
+- Pickup checkout requires a client-generated UUIDv4 `checkoutAttemptKey`. A buyer-scoped (or guest bearer-attempt) hash is reserved in `order_checkout_attempts`, and its original receipt commits with the order/items. Identical retries return that snapshot; changed inputs return 409. Failed transactions release the attempt. The new table is additive and is created by normal schema setup/push; historical orders are unchanged.
+- The browser persists per-account/guest attempt keys indexed by a digest of the exact purchase details, without storing contact fields in the recovery record. An interrupted submission retains its key across reloads and can replay despite catalog changes. Changed details get a different key; a confirmed receipt clears its key and cart and refreshes order history. Browser storage failure blocks sending an unrecoverable new purchase.
+
 ## Gotchas
 
 - Use `"zod"` import (not `"zod/v4"`) in api-server routes — the `zod/v4` subpath isn't available in the server build

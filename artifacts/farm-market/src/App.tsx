@@ -2,7 +2,6 @@ import {
   ClerkProvider,
   SignIn,
   SignUp,
-  Show,
 } from "@clerk/react";
 import { publishableKeyFromHost } from "@clerk/react/internal";
 import { shadcn } from "@clerk/themes";
@@ -110,24 +109,11 @@ function SignUpPage() {
   );
 }
 
-function HomeRedirect() {
-  return (
-    <>
-      <Show when="signed-in">
-        <Redirect to="/orders" />
-      </Show>
-      <Show when="signed-out">
-        <Home />
-      </Show>
-    </>
-  );
-}
-
 function Router() {
   return (
     <Layout>
       <Switch>
-        <Route path="/" component={HomeRedirect} />
+        <Route path="/" component={Home} />
         <Route path="/products" component={Products} />
         <Route path="/products/:id" component={ProductDetail} />
         <Route path="/login"><Redirect to="/sign-in" /></Route>
